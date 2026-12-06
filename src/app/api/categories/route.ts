@@ -1,0 +1,87 @@
+import { NextResponse } from "next/server";
+import { FieldValue } from "firebase-admin/firestore";
+import { getAdminFirestore, verifyAdminRequest } from "@/lib/firebase/admin";
+
+export async function POST(request: Request) {
+  const admin = await verifyAdminRequest(request.headers.get("authorization"));
+  if (!admin) {
+    return NextResponse.json({ error: "غير مصرح لك بهذه العملية" }, { status: 401 });
+  }
+  const db = getAdminFirestore();
+  if (!db) {
+    return NextResponse.json({ error: "Firebase Admin SDK غير مهيأ" }, { status: 503 });
+  }
+
+  const body = (await request.json()) as Record<string, unknown>;
+  const nameAr = typeof body.nameAr === "string" ? body.nameAr.trim() : "";
+  const nameEn = typeof body.nameEn === "string" ? body.nameEn.trim() : "";
+  const expiryMinutes = Number(body.defaultExpiryMinutes);
+
+  if (nameAr.length < 2 || !Number.isFinite(expiryMinutes) || expiryMinutes < 30) {
+    return NextResponse.json(
+      { error: "اسم التصنيف ومدة الصلاحية (30 دقيقة على الأقل) مطلوبان" },
+      { status: 400 }
+    );
+  }
+
+  const docRef = await db.collection("food_categories").add({
+    nameAr,
+    nameEn: nameEn || nameAr,
+    icon: typeof body.icon === "string" && body.icon.trim() ? body.icon.trim() : "restaurant",
+    requiresCooling: Boolean(body.requiresCooling),
+    defaultExpiryMinutes: Math.round(expiryMinutes),
+    safetyGuidelinesAr:
+      typeof body.safetyGuidelinesAr === "string"
+        ? body.safetyGuidelinesAr.trim()
+        : "",
+    sortOrder: Number.isFinite(Number(body.sortOrder)) ? Number(body.sortOrder) : 50,
+    isActive: true,
+    createdAt: FieldValue.serverTimestamp(),
+    updatedAt: FieldValue.serverTimestamp(),
+  });
+
+  return NextResponse.json({ id: docRef.id }, { status: 201 });
+}
+
+export async function PATCH(request: Request) {
+  const admin = await verifyAdminRequest(request.headers.get("authorization"));
+  if (!admin) {
+    return NextResponse.json({ error: "غير مصرح لك بهذه العملية" }, { status: 401 });
+  }
+  const db = getAdminFirestore();
+  if (!db) {
+    return NextResponse.json({ error: "Firebase Admin SDK غير مهيأ" }, { status: 503 });
+  }
+
+  const body = (await request.json()) as Record<string, unknown>;
+  const id = typeof body.id === "string" ? body.id.trim() : "";
+  if (!id) {
+    return NextResponse.json({ error: "معرف التصنيف مطلوب" }, { status: 400 });
+  }
+
+  const updates: Record<string, unknown> = {
+    updatedAt: FieldValue.serverTimestamp(),
+  };
+
+  if (typeof body.nameAr === "string" && body.nameAr.trim().length >= 2) {
+    updates.nameAr = body.nameAr.trim();
+  }
+  if (typeof body.requiresCooling === "boolean") {
+    updates.requiresCooling = body.requiresCooling;
+  }
+  if (typeof body.isActive === "boolean") {
+    updates.isActive = body.isActive;
+  }
+  if (body.defaultExpiryMinutes !== undefined) {
+    const mins = Number(body.defaultExpiryMinutes);
+    if (Number.isFinite(mins) && mins >= 30) {
+      updates.defaultExpiryMinutes = Math.round(mins);
+    }
+  }
+  if (typeof body.safetyGuidelinesAr === "string") {
+    updates.safetyGuidelinesAr = body.safetyGuidelinesAr.trim();
+  }
+
+  await db.collection("food_categories").doc(id).update(updates);
+  return NextResponse.json({ ok: true });
+}
