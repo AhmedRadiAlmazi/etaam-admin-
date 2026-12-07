@@ -79,28 +79,28 @@ const PREVIEW_TABS: {
   desc: string;
   icon: typeof Compass;
 }[] = [
-  {
-    id: "home",
-    label: "الرئيسية الذكية",
-    title: "أقرب حاوية والوجبات المتاحة لحظياً",
-    desc: "يعرض التطبيق فور فتحه أقرب حاوية لك مع المسافة الدقيقة وحالة التبريد وقائمة الوجبات الطازجة المتوفرة الآن دون تسجيل دخول.",
-    icon: Sparkles,
-  },
-  {
-    id: "map",
-    label: "الخريطة الحية",
-    title: "رادار ذكي لحاويات الحي المبردة والعادية",
-    desc: "استعرض توزيع الحاويات حولك على خريطة تفاعلية سريعة، وميّز بين الحاويات المبردة للأطعمة المطبوخة والعادية للمخبوزات والتمور.",
-    icon: MapPin,
-  },
-  {
-    id: "publish",
-    label: "مشاركة وجبة",
-    title: "شارك فائض الطعام خلال 15 ثانية بأمان",
-    desc: "اختر التصنيف والتقط صورة سريعة؛ يتحقق النظام تلقائياً من حاجة الطعام للتبريد ويرشدك لأقرب حاوية مناسبة لحفظ النعمة.",
-    icon: PlusCircle,
-  },
-];
+    {
+      id: "home",
+      label: "الرئيسية الذكية",
+      title: "أقرب حاوية والوجبات المتاحة لحظياً",
+      desc: "يعرض التطبيق فور فتحه أقرب حاوية لك مع المسافة الدقيقة وحالة التبريد وقائمة الوجبات الطازجة المتوفرة الآن دون تسجيل دخول.",
+      icon: Sparkles,
+    },
+    {
+      id: "map",
+      label: "الخريطة الحية",
+      title: "رادار ذكي لحاويات الحي المبردة والعادية",
+      desc: "استعرض توزيع الحاويات حولك على خريطة تفاعلية سريعة، وميّز بين الحاويات المبردة للأطعمة المطبوخة والعادية للمخبوزات والتمور.",
+      icon: MapPin,
+    },
+    {
+      id: "publish",
+      label: "مشاركة وجبة",
+      title: "شارك فائض الطعام خلال 15 ثانية بأمان",
+      desc: "اختر التصنيف والتقط صورة سريعة؛ يتحقق النظام تلقائياً من حاجة الطعام للتبريد ويرشدك لأقرب حاوية مناسبة لحفظ النعمة.",
+      icon: PlusCircle,
+    },
+  ];
 
 export function LandingShowcase() {
   const [activeTab, setActiveTab] = useState<AppPreviewTab>("home");
@@ -295,7 +295,7 @@ export function LandingShowcase() {
               </div>
               <div>
                 <p className="text-xs font-extrabold text-etaam-ink">
-                  حاوية حي الياسمين المبردة
+                  حاوية حي حدة المبردة
                 </p>
                 <p className="text-[11px] text-etaam-ink-muted flex items-center gap-1.5 mt-0.5">
                   <span className="h-2 w-2 rounded-full bg-etaam-glow inline-block" />
@@ -368,7 +368,7 @@ export function LandingShowcase() {
                       </span>
                     </div>
                     <p className="text-xs font-extrabold">
-                      حاوية مسجد النور — حي الملقا
+                      حاوية مسجد الشعب — حي السبعين
                     </p>
                     <div className="mt-2 flex items-center justify-between text-[10px] text-indigo-100">
                       <span>3 وجبات طازجة الآن</span>
@@ -767,11 +767,10 @@ export function LandingShowcase() {
                       key={tab.id}
                       type="button"
                       onClick={() => setActiveTab(tab.id)}
-                      className={`relative w-full text-right rounded-2xl p-4 border transition-all duration-300 ${
-                        isActive
+                      className={`relative w-full text-right rounded-2xl p-4 border transition-all duration-300 ${isActive
                           ? "border-etaam-primary/35 bg-etaam-surface shadow-etaam"
                           : "border-etaam-border/70 bg-etaam-surface/55 hover:bg-etaam-surface"
-                      }`}
+                        }`}
                     >
                       {isActive ? (
                         <motion.span
@@ -786,11 +785,10 @@ export function LandingShowcase() {
                       ) : null}
                       <div className="flex items-start gap-3.5">
                         <div
-                          className={`h-10 w-10 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
-                            isActive
+                          className={`h-10 w-10 rounded-xl flex items-center justify-center shrink-0 transition-colors ${isActive
                               ? "bg-etaam-primary text-white"
                               : "bg-etaam-soft text-etaam-ink-muted"
-                          }`}
+                            }`}
                         >
                           <Icon className="h-5 w-5" />
                         </div>
@@ -838,7 +836,7 @@ export function LandingShowcase() {
                               أقرب حاوية إليك
                             </p>
                             <p className="font-display text-base font-extrabold mt-1">
-                              حاوية جامع الراجحي المبردة
+                              حاوية جامع الرحمن المبردة — حي كريتر
                             </p>
                             <div className="mt-3 flex items-center justify-between text-xs">
                               <span className="bg-white/15 px-2.5 py-1 rounded-full">

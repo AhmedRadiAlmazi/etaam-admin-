@@ -225,7 +225,7 @@ export function BinsMapPicker({
                   handleAreaSearch();
                 }
               }}
-              placeholder="ابحث عن حي، شارع، أو مدينة (مثال: حي العليا الرياض)..."
+              placeholder="ابحث عن حي، شارع، أو مدينة (مثال: حي حدة صنعاء)..."
               className="etaam-input pr-10"
             />
           </div>
