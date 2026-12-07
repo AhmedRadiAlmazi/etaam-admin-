@@ -89,9 +89,12 @@ export async function PATCH(request: Request) {
     updatedAt: FieldValue.serverTimestamp(),
   });
 
-  const isRestored = prevStatus === "deleted" && status !== "deleted";
+  const isRestored =
+    (prevStatus === "deleted" || prevStatus === "reported") &&
+    (status === "available" || status === "pending_deposit");
+  const isSoftDeletedViaPatch = prevStatus !== "deleted" && status === "deleted";
 
-  // Keep bin counter accurate when restoring directly to available
+  // Keep bin counter accurate when restoring directly to available or soft-deleting
   if (isRestored && status === "available" && binId && !binId.includes("/")) {
     const binRef = db.collection("bins").doc(binId);
     await db
@@ -105,9 +108,27 @@ export async function PATCH(request: Request) {
         });
       })
       .catch(() => null);
+  } else if (
+    isSoftDeletedViaPatch &&
+    prevStatus === "available" &&
+    binId &&
+    !binId.includes("/")
+  ) {
+    const binRef = db.collection("bins").doc(binId);
+    await db
+      .runTransaction(async (tx) => {
+        const binSnap = await tx.get(binRef);
+        if (!binSnap.exists) return;
+        const current = Number(binSnap.data()?.availableFoodCount ?? 0);
+        tx.update(binRef, {
+          availableFoodCount: Math.max(0, current - 1),
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+      })
+      .catch(() => null);
   }
 
-  // Send targeted apology notification when a deleted post is restored
+  // Send targeted apology notification when a deleted/reported post is restored
   let apologySent = false;
   let pushSent = false;
   if (isRestored && donorUid && donorUid !== "local_preview_user") {
@@ -173,6 +194,61 @@ export async function PATCH(request: Request) {
         }
       } catch (err) {
         console.warn("[api/food PATCH] Failed to send restoration apology:", err);
+      }
+    }
+  } else if (
+    isSoftDeletedViaPatch &&
+    donorUid &&
+    donorUid !== "local_preview_user"
+  ) {
+    const tpl = await loadHeartfeltTemplate(db, "onDeleteViolation");
+    if (tpl.enabled) {
+      const warnTitle = tpl.title.replace(/\{title\}/g, title);
+      const warnBody = tpl.body.replace(/\{title\}/g, title);
+      try {
+        const notifRef = await db.collection("notifications").add({
+          type: "violation_warning",
+          severity: "danger",
+          title: warnTitle,
+          body: warnBody,
+          foodItemId: id,
+          binId: binId || null,
+          targetGeohashPrefix: null,
+          radiusKm: 0,
+          recipientUid: donorUid,
+          isRead: false,
+          createdAt: FieldValue.serverTimestamp(),
+          createdBy: admin.uid,
+        });
+
+        const userSnap = await db.collection("users").doc(donorUid).get();
+        const fcmToken = userSnap.data()?.fcmToken;
+        const messaging = getAdminMessaging();
+        if (typeof fcmToken === "string" && fcmToken.trim() && messaging) {
+          await messaging.send({
+            token: fcmToken.trim(),
+            notification: { title: warnTitle, body: warnBody },
+            android: {
+              priority: "high",
+              notification: {
+                channelId: "etaam_alerts",
+                color: "#DC2626",
+                sound: "default",
+                defaultVibrateTimings: true,
+              },
+            },
+            data: {
+              type: "violation_warning",
+              severity: "danger",
+              title: warnTitle,
+              body: warnBody,
+              notificationId: notifRef.id,
+            },
+          });
+          pushSent = true;
+        }
+      } catch (err) {
+        console.warn("[api/food PATCH] Failed to send violation warning:", err);
       }
     }
   }
