@@ -768,8 +768,8 @@ export function LandingShowcase() {
                       type="button"
                       onClick={() => setActiveTab(tab.id)}
                       className={`relative w-full text-right rounded-2xl p-4 border transition-all duration-300 ${isActive
-                          ? "border-etaam-primary/35 bg-etaam-surface shadow-etaam"
-                          : "border-etaam-border/70 bg-etaam-surface/55 hover:bg-etaam-surface"
+                        ? "border-etaam-primary/35 bg-etaam-surface shadow-etaam"
+                        : "border-etaam-border/70 bg-etaam-surface/55 hover:bg-etaam-surface"
                         }`}
                     >
                       {isActive ? (
@@ -786,8 +786,8 @@ export function LandingShowcase() {
                       <div className="flex items-start gap-3.5">
                         <div
                           className={`h-10 w-10 rounded-xl flex items-center justify-center shrink-0 transition-colors ${isActive
-                              ? "bg-etaam-primary text-white"
-                              : "bg-etaam-soft text-etaam-ink-muted"
+                            ? "bg-etaam-primary text-white"
+                            : "bg-etaam-soft text-etaam-ink-muted"
                             }`}
                         >
                           <Icon className="h-5 w-5" />
@@ -836,7 +836,7 @@ export function LandingShowcase() {
                               أقرب حاوية إليك
                             </p>
                             <p className="font-display text-base font-extrabold mt-1">
-                              حاوية جامع الرحمن المبردة — حي كريتر
+                              حاوية جامع الرحمن المبردة — حي مذبح
                             </p>
                             <div className="mt-3 flex items-center justify-between text-xs">
                               <span className="bg-white/15 px-2.5 py-1 rounded-full">
