@@ -1,3 +1,4 @@
+import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import {
@@ -61,6 +62,20 @@ export async function POST(request: Request) {
 }
 
 export async function DELETE() {
+  try {
+    const cookieStore = await cookies();
+    const sessionCookie = cookieStore.get(ADMIN_SESSION_COOKIE)?.value;
+    const auth = getAdminAuth();
+    if (sessionCookie && auth) {
+      const decoded = await auth.verifySessionCookie(sessionCookie).catch(() => null);
+      if (decoded?.uid) {
+        await auth.revokeRefreshTokens(decoded.uid).catch(() => null);
+      }
+    }
+  } catch {
+    // Best-effort token revocation on sign-out
+  }
+
   const response = NextResponse.json({ ok: true });
   response.cookies.set(ADMIN_SESSION_COOKIE, "", {
     httpOnly: true,

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { getAdminFirestore, verifyAdminRequest } from "@/lib/firebase/admin";
+import { logAdminAction } from "@/lib/services/audit-log.service";
 
 export async function POST(request: Request) {
   const admin = await verifyAdminRequest(request.headers.get("authorization"));
@@ -38,6 +39,14 @@ export async function POST(request: Request) {
     isActive: true,
     createdAt: FieldValue.serverTimestamp(),
     updatedAt: FieldValue.serverTimestamp(),
+  });
+
+  await logAdminAction({
+    admin,
+    action: "create",
+    resource: "category",
+    resourceId: docRef.id,
+    summary: `إضافة تصنيف طعام جديد: ${nameAr}`,
   });
 
   return NextResponse.json({ id: docRef.id }, { status: 201 });
@@ -83,5 +92,12 @@ export async function PATCH(request: Request) {
   }
 
   await db.collection("food_categories").doc(id).update(updates);
+  await logAdminAction({
+    admin,
+    action: "update",
+    resource: "category",
+    resourceId: id,
+    summary: `تحديث تصنيف الطعام (${typeof updates.nameAr === "string" ? updates.nameAr : id})`,
+  });
   return NextResponse.json({ ok: true });
 }

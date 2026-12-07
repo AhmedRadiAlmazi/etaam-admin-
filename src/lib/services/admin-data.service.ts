@@ -3,6 +3,9 @@ import {
   DEFAULT_FEATURE_ACCESS,
   type AdminUserRecord,
   type AppSettingsRecord,
+  type AuditAction,
+  type AuditLogRecord,
+  type AuditResource,
   type BannerRecord,
   type BinRecord,
   type DeviceRecord,
@@ -13,6 +16,8 @@ import {
   type FoodItemRecord,
   type FoodRatingRecord,
   type NotificationRecord,
+  type PartnerRecord,
+  type PartnerType,
   type ReportRecord,
 } from "@/types";
 
@@ -58,71 +63,54 @@ export async function getDashboardStats(): Promise<DashboardStats> {
     };
   }
 
+  const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+
   const [
-    binsSnap,
-    foodSnap,
-    reportsSnap,
-    categoriesSnap,
-    usersSnap,
-    devicesSnap,
-    ratingsSnap,
+    totalBinsAgg,
+    cooledBinsAgg,
+    availableFoodAgg,
+    pendingDepositFoodAgg,
+    claimedFoodAgg,
+    openReportsAgg,
+    activeCategoriesAgg,
+    totalUsersAgg,
+    installedDevicesAgg,
+    devicesWithAccountAgg,
+    activeDevicesAgg,
+    totalRatingsAgg,
   ] = await Promise.all([
-    db.collection("bins").get(),
-    db.collection("food_items").get(),
-    db.collection("reports").where("status", "==", "open").get(),
-    db.collection("food_categories").where("isActive", "==", true).get(),
-    db.collection("users").get(),
-    db.collection("devices").get(),
-    db.collection("food_ratings").get(),
+    db.collection("bins").count().get(),
+    db.collection("bins").where("hasCooling", "==", true).count().get(),
+    db.collection("food_items").where("status", "==", "available").count().get(),
+    db.collection("food_items").where("status", "==", "pending_deposit").count().get(),
+    db.collection("food_items").where("status", "==", "claimed").count().get(),
+    db.collection("reports").where("status", "==", "open").count().get(),
+    db.collection("food_categories").where("isActive", "==", true).count().get(),
+    db.collection("users").count().get(),
+    db.collection("devices").count().get(),
+    db.collection("devices").where("hasAccount", "==", true).count().get(),
+    db.collection("devices").where("lastActiveAt", ">=", sevenDaysAgo).count().get(),
+    db.collection("food_ratings").count().get(),
   ]);
 
-  let cooledBins = 0;
-  binsSnap.forEach((doc) => {
-    if (doc.data().hasCooling === true) cooledBins++;
-  });
-
-  let availableFood = 0;
-  let pendingDepositFood = 0;
-  let claimedFood = 0;
-  foodSnap.forEach((doc) => {
-    const status = doc.data().status;
-    if (status === "available") availableFood++;
-    if (status === "pending_deposit") pendingDepositFood++;
-    if (status === "claimed") claimedFood++;
-  });
-
-  const sevenDaysAgoMs = Date.now() - 7 * 24 * 60 * 60 * 1000;
-  let devicesWithAccount = 0;
-  let devicesWithoutAccount = 0;
-  let activeDevicesLast7Days = 0;
-
-  devicesSnap.forEach((doc) => {
-    const d = doc.data();
-    if (d.hasAccount === true) {
-      devicesWithAccount++;
-    } else {
-      devicesWithoutAccount++;
-    }
-    const lastActiveMs = d.lastActiveAt?.toDate?.()?.getTime?.() ?? 0;
-    if (lastActiveMs >= sevenDaysAgoMs) {
-      activeDevicesLast7Days++;
-    }
-  });
+  const installedDevices = installedDevicesAgg.data().count;
+  const devicesWithAccount = devicesWithAccountAgg.data().count;
+  const devicesWithoutAccount = Math.max(0, installedDevices - devicesWithAccount);
 
   return {
-    totalBins: binsSnap.size,
-    cooledBins,
-    availableFood,
-    pendingDepositFood,
-    claimedFood,
-    openReports: reportsSnap.size,
-    activeCategories: categoriesSnap.size,
-    totalUsers: usersSnap.size,
-    installedDevices: devicesSnap.size,
+    totalBins: totalBinsAgg.data().count,
+    cooledBins: cooledBinsAgg.data().count,
+    availableFood: availableFoodAgg.data().count,
+    pendingDepositFood: pendingDepositFoodAgg.data().count,
+    claimedFood: claimedFoodAgg.data().count,
+    openReports: openReportsAgg.data().count,
+    activeCategories: activeCategoriesAgg.data().count,
+    totalUsers: totalUsersAgg.data().count,
+    installedDevices,
     devicesWithAccount,
     devicesWithoutAccount,
-    activeDevicesLast7Days,
-    totalRatings: ratingsSnap.size,
+    activeDevicesLast7Days: activeDevicesAgg.data().count,
+    totalRatings: totalRatingsAgg.data().count,
     isLiveFirebase: true,
   };
 }
@@ -266,9 +254,11 @@ export async function listFoodRatings(): Promise<FoodRatingRecord[]> {
   });
 }
 
-export async function listDonorSummaries(): Promise<DonorSummaryRecord[]> {
+export async function listDonorSummaries(
+  prefetchedItems?: FoodItemRecord[]
+): Promise<DonorSummaryRecord[]> {
   const [items, devices] = await Promise.all([
-    listRecentFoodItems(),
+    prefetchedItems ? Promise.resolve(prefetchedItems) : listRecentFoodItems(),
     listDevices(),
   ]);
 
@@ -458,4 +448,61 @@ export async function getAppSettings(): Promise<AppSettingsRecord | null> {
     safetyNoticeAr: String(d.safetyNoticeAr ?? ""),
     featureAccess,
   };
+}
+
+export async function listPartners(): Promise<PartnerRecord[]> {
+  const db = getAdminFirestore();
+  if (!db) return [];
+
+  const snap = await db
+    .collection("partners")
+    .orderBy("createdAt", "desc")
+    .limit(200)
+    .get();
+
+  return snap.docs.map((doc) => {
+    const d = doc.data();
+    return {
+      id: doc.id,
+      name: String(d.name ?? ""),
+      type: (d.type as PartnerType) || "restaurant",
+      city: String(d.city ?? ""),
+      neighborhood: String(d.neighborhood ?? ""),
+      binId: d.binId ? String(d.binId) : null,
+      binName: String(d.binName ?? ""),
+      dailyScheduleAr: String(d.dailyScheduleAr ?? ""),
+      phone: String(d.phone ?? ""),
+      notes: String(d.notes ?? ""),
+      isVerified: Boolean(d.isVerified),
+      isActive: d.isActive !== false,
+      createdAt: d.createdAt?.toDate?.()?.toISOString() ?? "",
+    };
+  });
+}
+
+export async function listAuditLogs(max = 150): Promise<AuditLogRecord[]> {
+  const db = getAdminFirestore();
+  if (!db) return [];
+
+  const snap = await db
+    .collection("audit_logs")
+    .orderBy("createdAt", "desc")
+    .limit(max)
+    .get();
+
+  return snap.docs.map((doc) => {
+    const d = doc.data();
+    return {
+      id: doc.id,
+      actorUid: String(d.actorUid ?? ""),
+      actorEmail: String(d.actorEmail ?? ""),
+      actorName: String(d.actorName ?? ""),
+      actorRole: String(d.actorRole ?? "moderator"),
+      action: (d.action as AuditAction) || "update",
+      resource: (d.resource as AuditResource) || "bin",
+      resourceId: String(d.resourceId ?? ""),
+      summary: String(d.summary ?? ""),
+      createdAt: d.createdAt?.toDate?.()?.toISOString() ?? "",
+    };
+  });
 }

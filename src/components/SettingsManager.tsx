@@ -201,7 +201,7 @@ export function SettingsManager({
             return (
               <div
                 key={key}
-                className="p-4 flex items-center justify-between gap-4 bg-white hover:bg-etaam-canvas/40 transition-colors"
+                className="p-4 flex items-center justify-between gap-4 bg-etaam-surface hover:bg-etaam-canvas/40 transition-colors"
               >
                 <div className="min-w-0">
                   <p className="text-sm font-bold text-etaam-ink">

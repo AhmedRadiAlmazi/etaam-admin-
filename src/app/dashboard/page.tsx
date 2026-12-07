@@ -30,6 +30,7 @@ const STATUS_BADGE_STYLES: Record<FoodItemStatus, string> = {
   claimed: "bg-etaam-cooling-light text-etaam-cooling",
   expired: "bg-etaam-soft text-etaam-ink-muted",
   reported: "bg-etaam-danger-light text-etaam-danger",
+  deleted: "bg-rose-500/15 text-rose-600 dark:text-rose-400",
 };
 
 function Sparkline({ stroke }: { stroke: string }) {

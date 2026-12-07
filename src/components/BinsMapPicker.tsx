@@ -32,6 +32,8 @@ export function BinsMapPicker({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<import("leaflet").Map | null>(null);
   const pickerMarkerRef = useRef<import("leaflet").CircleMarker | null>(null);
+  const onSelectRef = useRef(onSelectCoordinates);
+  onSelectRef.current = onSelectCoordinates;
 
   const [areaQuery, setAreaQuery] = useState("");
   const [searching, setSearching] = useState(false);
@@ -85,14 +87,37 @@ export function BinsMapPicker({
 
       if (!hasCoords && bins.length === 0 && navigator.geolocation) {
         navigator.geolocation.getCurrentPosition((pos) => {
-          map.setView([pos.coords.latitude, pos.coords.longitude], 13);
+          if (!active || !mapRef.current) return;
+          mapRef.current.setView([pos.coords.latitude, pos.coords.longitude], 13);
         });
       }
 
-      // Render existing live bins from Firestore
+      // Render existing live bins from Firestore (DOM nodes prevent Stored XSS)
       const points: [number, number][] = [];
       bins.forEach((bin) => {
         points.push([bin.latitude, bin.longitude]);
+
+        const popupEl = document.createElement("div");
+        popupEl.setAttribute("dir", "rtl");
+        popupEl.style.fontFamily = "sans-serif";
+
+        const titleEl = document.createElement("strong");
+        titleEl.textContent = bin.name;
+        popupEl.appendChild(titleEl);
+        popupEl.appendChild(document.createElement("br"));
+
+        const locText = [bin.neighborhood, bin.city].filter(Boolean).join(" — ");
+        if (locText) {
+          popupEl.appendChild(document.createTextNode(locText));
+          popupEl.appendChild(document.createElement("br"));
+        }
+
+        popupEl.appendChild(
+          document.createTextNode(
+            bin.hasCooling ? "❄️ حاوية مبردة" : "📦 حاوية عادية"
+          )
+        );
+
         L.circleMarker([bin.latitude, bin.longitude], {
           radius: 9,
           color: "#ffffff",
@@ -100,13 +125,7 @@ export function BinsMapPicker({
           fillColor: bin.hasCooling ? "#0E7490" : "#156343",
           fillOpacity: 0.95,
         })
-          .bindPopup(
-            `<div dir="rtl" style="font-family:sans-serif">
-              <strong>${bin.name}</strong><br/>
-              ${bin.neighborhood || ""} ${bin.city ? `— ${bin.city}` : ""}<br/>
-              ${bin.hasCooling ? "❄️ حاوية مبردة" : "📦 حاوية عادية"}
-            </div>`
-          )
+          .bindPopup(popupEl)
           .addTo(map);
       });
 
@@ -116,7 +135,7 @@ export function BinsMapPicker({
 
       map.on("click", (e: import("leaflet").LeafletMouseEvent) => {
         const { lat, lng } = e.latlng;
-        onSelectCoordinates(Number(lat.toFixed(6)), Number(lng.toFixed(6)));
+        onSelectRef.current(Number(lat.toFixed(6)), Number(lng.toFixed(6)));
       });
 
       resizeTimer = setTimeout(() => {

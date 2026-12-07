@@ -5,6 +5,7 @@ import {
   getAdminFirestore,
   verifyAdminRequest,
 } from "@/lib/firebase/admin";
+import { logAdminAction } from "@/lib/services/audit-log.service";
 
 export async function POST(request: Request) {
   const admin = await verifyAdminRequest(request.headers.get("authorization"));
@@ -43,6 +44,13 @@ export async function POST(request: Request) {
       },
       { merge: true }
     );
+    await logAdminAction({
+      admin,
+      action: "create",
+      resource: "user",
+      resourceId: userRecord.uid,
+      summary: `إضافة مشرف جديد: ${userRecord.email} (${role})`,
+    });
     return NextResponse.json({ uid: userRecord.uid }, { status: 201 });
   } catch {
     return NextResponse.json(
@@ -77,6 +85,14 @@ export async function PATCH(request: Request) {
 
   await db.collection("admin_users").doc(uid).update({
     isActive: Boolean(body.isActive),
+  });
+
+  await logAdminAction({
+    admin,
+    action: "update",
+    resource: "user",
+    resourceId: uid,
+    summary: `${Boolean(body.isActive) ? "تفعيل" : "تعطيل"} حساب المشرف (${uid})`,
   });
 
   return NextResponse.json({ ok: true });

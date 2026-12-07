@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { getAdminFirestore, verifyAdminRequest } from "@/lib/firebase/admin";
+import { logAdminAction } from "@/lib/services/audit-log.service";
 
 export async function POST(request: Request) {
   const admin = await verifyAdminRequest(request.headers.get("authorization"));
@@ -17,6 +18,12 @@ export async function POST(request: Request) {
   const messageBody = typeof body.body === "string" ? body.body.trim() : "";
   const badge = typeof body.badge === "string" ? body.badge.trim() : "";
   const imageUrl = typeof body.imageUrl === "string" ? body.imageUrl.trim() : "";
+  if (imageUrl && !/^https:\/\/|^data:image\/(jpeg|png|webp);base64,/i.test(imageUrl)) {
+    return NextResponse.json(
+      { error: "رابط الصورة يجب أن يبدأ بـ https://" },
+      { status: 400 }
+    );
+  }
   const colorTheme =
     body.colorTheme === "cyan" || body.colorTheme === "amber"
       ? body.colorTheme
@@ -45,6 +52,14 @@ export async function POST(request: Request) {
     createdBy: admin.uid,
   });
 
+  await logAdminAction({
+    admin,
+    action: "create",
+    resource: "banner",
+    resourceId: docRef.id,
+    summary: `إضافة بنر جديد: ${title}`,
+  });
+
   return NextResponse.json({ id: docRef.id }, { status: 201 });
 }
 
@@ -60,8 +75,8 @@ export async function PATCH(request: Request) {
 
   const body = (await request.json()) as Record<string, unknown>;
   const id = typeof body.id === "string" ? body.id.trim() : "";
-  if (!id) {
-    return NextResponse.json({ error: "معرف البنر مطلوب" }, { status: 400 });
+  if (!id || id.includes("/")) {
+    return NextResponse.json({ error: "معرف البنر غير صالح" }, { status: 400 });
   }
 
   const updates: Record<string, unknown> = {
@@ -73,7 +88,19 @@ export async function PATCH(request: Request) {
   }
   if (typeof body.body === "string") updates.body = body.body.trim();
   if (typeof body.badge === "string") updates.badge = body.badge.trim();
-  if (typeof body.imageUrl === "string") updates.imageUrl = body.imageUrl.trim();
+  if (typeof body.imageUrl === "string") {
+    const trimmedUrl = body.imageUrl.trim();
+    if (trimmedUrl && !/^https:\/\/|^data:image\/(jpeg|png|webp);base64,/i.test(trimmedUrl)) {
+      return NextResponse.json(
+        { error: "رابط الصورة يجب أن يبدأ بـ https://" },
+        { status: 400 }
+      );
+    }
+    updates.imageUrl = trimmedUrl;
+  }
+  if (body.sortOrder !== undefined && Number.isFinite(Number(body.sortOrder))) {
+    updates.sortOrder = Number(body.sortOrder);
+  }
   if (
     body.colorTheme === "emerald" ||
     body.colorTheme === "cyan" ||
@@ -83,6 +110,13 @@ export async function PATCH(request: Request) {
   }
 
   await db.collection("app_banners").doc(id).update(updates);
+  await logAdminAction({
+    admin,
+    action: "update",
+    resource: "banner",
+    resourceId: id,
+    summary: `تعديل البنر (${id})`,
+  });
   return NextResponse.json({ ok: true });
 }
 
@@ -103,5 +137,12 @@ export async function DELETE(request: Request) {
   }
 
   await db.collection("app_banners").doc(id).delete();
+  await logAdminAction({
+    admin,
+    action: "delete",
+    resource: "banner",
+    resourceId: id,
+    summary: `حذف البنر (${id})`,
+  });
   return NextResponse.json({ ok: true });
 }

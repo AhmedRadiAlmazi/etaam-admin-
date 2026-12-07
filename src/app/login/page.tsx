@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { signInWithEmailAndPassword } from "firebase/auth";
+import { signInWithEmailAndPassword, signOut } from "firebase/auth";
 import { motion } from "framer-motion";
 import {
   Mail,
@@ -55,6 +55,7 @@ export default function LoginPage() {
       });
 
       if (!sessionRes.ok) {
+        await signOut(auth).catch(() => null);
         const data = (await sessionRes.json().catch(() => ({}))) as {
           error?: string;
         };

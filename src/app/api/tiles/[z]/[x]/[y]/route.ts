@@ -1,4 +1,9 @@
+import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
+import {
+  ADMIN_SESSION_COOKIE,
+  verifyAdminSessionCookie,
+} from "@/lib/firebase/admin";
 
 const USER_AGENT = "EtaamAdminDashboard/1.0 (+https://etaam.org)";
 
@@ -6,10 +11,18 @@ export async function GET(
   request: Request,
   context: { params: Promise<{ z: string; x: string; y: string }> }
 ) {
+  const cookieStore = await cookies();
+  const sessionCookie = cookieStore.get(ADMIN_SESSION_COOKIE)?.value;
+  const admin = await verifyAdminSessionCookie(sessionCookie);
+  if (!admin) {
+    return new NextResponse("Unauthorized", { status: 401 });
+  }
+
   const { z, x, y } = await context.params;
   const zi = Number(z);
   const xi = Number(x);
   const yi = Number(y);
+  const maxTile = 2 ** zi;
 
   if (
     !Number.isInteger(zi) ||
@@ -18,7 +31,9 @@ export async function GET(
     zi < 0 ||
     zi > 20 ||
     xi < 0 ||
-    yi < 0
+    yi < 0 ||
+    xi >= maxTile ||
+    yi >= maxTile
   ) {
     return new NextResponse("Invalid tile coordinates", { status: 400 });
   }
@@ -55,7 +70,7 @@ export async function GET(
           status: 200,
           headers: {
             "Content-Type": contentType,
-            "Cache-Control": "public, max-age=86400",
+            "Cache-Control": "private, max-age=86400",
           },
         });
       }

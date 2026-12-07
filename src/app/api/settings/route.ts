@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { getAdminFirestore, verifyAdminRequest } from "@/lib/firebase/admin";
+import { logAdminAction } from "@/lib/services/audit-log.service";
 import {
   DEFAULT_FEATURE_ACCESS,
   type FeatureAccessMap,
@@ -11,6 +12,12 @@ export async function PUT(request: Request) {
   const admin = await verifyAdminRequest(request.headers.get("authorization"));
   if (!admin) {
     return NextResponse.json({ error: "غير مصرح لك بهذه العملية" }, { status: 401 });
+  }
+  if (admin.role !== "super_admin") {
+    return NextResponse.json(
+      { error: "تعديل الإعدادات العامة متاح للمدير العام فقط." },
+      { status: 403 }
+    );
   }
   const db = getAdminFirestore();
   if (!db) {
@@ -64,6 +71,14 @@ export async function PUT(request: Request) {
       },
       { merge: true }
     );
+
+  await logAdminAction({
+    admin,
+    action: "update",
+    resource: "settings",
+    resourceId: "global",
+    summary: `تحديث إعدادات التطبيق العامة (وضع الصيانة: ${Boolean(body.maintenanceMode) ? "مفعّل" : "متوقف"})`,
+  });
 
   return NextResponse.json({ ok: true });
 }

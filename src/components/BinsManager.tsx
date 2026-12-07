@@ -2,13 +2,16 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { MapPin, Snowflake, Trash2, Plus, CheckCircle2, Pencil, X } from "lucide-react";
+import { MapPin, Snowflake, Trash2, Plus, CheckCircle2, Pencil, X, QrCode } from "lucide-react";
 import type { BinRecord, BinStatus } from "@/types";
 import { adminFetch } from "@/lib/utils/admin-fetch";
 import { BinsMapPicker } from "./BinsMapPicker";
+import { BinQrStickerModal } from "./BinQrStickerModal";
+import { useAdminFeedback } from "./AdminFeedbackProvider";
 
 export function BinsManager({ initialBins }: { initialBins: BinRecord[] }) {
   const router = useRouter();
+  const { confirm, toast } = useAdminFeedback();
   const [name, setName] = useState("");
   const [city, setCity] = useState("");
   const [neighborhood, setNeighborhood] = useState("");
@@ -22,6 +25,7 @@ export function BinsManager({ initialBins }: { initialBins: BinRecord[] }) {
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [editingBin, setEditingBin] = useState<BinRecord | null>(null);
+  const [qrBin, setQrBin] = useState<BinRecord | null>(null);
 
   const parsedLat = latitude.trim() ? Number(latitude) : null;
   const parsedLng = longitude.trim() ? Number(longitude) : null;
@@ -60,7 +64,10 @@ export function BinsManager({ initialBins }: { initialBins: BinRecord[] }) {
     }
   }
 
-  async function handleUpdateBin(id: string, patch: Record<string, unknown>) {
+  async function handleUpdateBin(
+    id: string,
+    patch: Record<string, unknown>
+  ): Promise<boolean> {
     setError(null);
     setFeedback(null);
     setBusy(true);
@@ -71,14 +78,25 @@ export function BinsManager({ initialBins }: { initialBins: BinRecord[] }) {
       });
       setFeedback("تم تحديث بيانات الحاوية بنجاح.");
       router.refresh();
+      return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : "تعذر تحديث الحاوية");
+      return false;
     } finally {
       setBusy(false);
     }
   }
 
   async function handleDeleteBin(id: string) {
+    const confirmed = await confirm({
+      title: "حذف الحاوية نهائياً؟",
+      description:
+        "هل أنت متأكد من حذف هذه الحاوية من قاعدة البيانات؟ لن يتمكن المستخدمون من العثور عليها بعد الحذف.",
+      confirmLabel: "نعم، حذف الحاوية",
+      cancelLabel: "إلغاء",
+      tone: "danger",
+    });
+    if (!confirmed) return;
     setError(null);
     setFeedback(null);
     setBusy(true);
@@ -87,9 +105,12 @@ export function BinsManager({ initialBins }: { initialBins: BinRecord[] }) {
         method: "DELETE",
       });
       setFeedback("تم حذف الحاوية من قاعدة البيانات.");
+      toast.success("تم حذف الحاوية", "تمت إزالة الحاوية من قاعدة البيانات بنجاح.");
       router.refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "تعذر حذف الحاوية");
+      const msg = err instanceof Error ? err.message : "تعذر حذف الحاوية";
+      setError(msg);
+      toast.error("تعذر حذف الحاوية", msg);
     } finally {
       setBusy(false);
     }
@@ -376,6 +397,15 @@ export function BinsManager({ initialBins }: { initialBins: BinRecord[] }) {
                       <div className="flex items-center gap-2">
                         <button
                           type="button"
+                          onClick={() => setQrBin(bin)}
+                          className="inline-flex items-center gap-1 text-xs font-medium text-etaam-indigo hover:bg-indigo-500/10 px-2.5 py-1 rounded-lg transition-colors"
+                          title="طباعة ملصق QR للحاوية"
+                        >
+                          <QrCode className="h-3.5 w-3.5" />
+                          <span>ملصق QR</span>
+                        </button>
+                        <button
+                          type="button"
                           disabled={busy}
                           onClick={() => setEditingBin(bin)}
                           className="inline-flex items-center gap-1 text-xs font-medium text-etaam-primary hover:bg-etaam-light px-2.5 py-1 rounded-lg transition-colors"
@@ -403,6 +433,10 @@ export function BinsManager({ initialBins }: { initialBins: BinRecord[] }) {
       </div>
 
       {/* Edit Bin Modal */}
+      {qrBin ? (
+        <BinQrStickerModal bin={qrBin} onClose={() => setQrBin(null)} />
+      ) : null}
+
       {editingBin ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-etaam-ink/40 backdrop-blur-[2px] p-4">
           <div className="etaam-card w-full max-w-lg p-6 space-y-4">
@@ -422,7 +456,7 @@ export function BinsManager({ initialBins }: { initialBins: BinRecord[] }) {
             <form
               onSubmit={async (e) => {
                 e.preventDefault();
-                await handleUpdateBin(editingBin.id, {
+                const ok = await handleUpdateBin(editingBin.id, {
                   name: editingBin.name,
                   city: editingBin.city,
                   neighborhood: editingBin.neighborhood,
@@ -433,7 +467,9 @@ export function BinsManager({ initialBins }: { initialBins: BinRecord[] }) {
                   hasCooling: editingBin.hasCooling,
                   status: editingBin.status,
                 });
-                setEditingBin(null);
+                if (ok) {
+                  setEditingBin(null);
+                }
               }}
               className="grid grid-cols-1 sm:grid-cols-2 gap-3.5"
             >

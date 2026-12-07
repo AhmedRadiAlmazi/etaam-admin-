@@ -22,6 +22,9 @@ import {
   X,
   ShieldCheck,
   Globe,
+  Flame,
+  Store,
+  ClipboardList,
 } from "lucide-react";
 import { useAdminAuth } from "@/hooks/useAdminAuth";
 import { getFirebaseClientAuth } from "@/lib/firebase/client";
@@ -30,8 +33,10 @@ import { ThemeToggle } from "./ThemeProvider";
 
 const OPERATIONS_NAV = [
   { href: "/dashboard", label: "لوحة الإحصائيات", icon: LayoutDashboard },
+  { href: "/analytics", label: "الخريطة الحرارية والتقارير", icon: Flame },
   { href: "/bins", label: "الحاويات والخريطة", icon: MapPin },
   { href: "/food", label: "إعلانات الطعام", icon: UtensilsCrossed },
+  { href: "/partners", label: "الشركاء والمطاعم", icon: Store },
   { href: "/ratings", label: "التقييمات والناشرون", icon: Star },
 ];
 
@@ -41,6 +46,7 @@ const GOVERNANCE_NAV = [
   { href: "/notifications", label: "إدارة الإشعارات", icon: Bell },
   { href: "/banners", label: "البنرات والإعلانات", icon: Megaphone },
   { href: "/users", label: "المستخدمون والإدارة", icon: Users },
+  { href: "/audit", label: "سجل التدقيق", icon: ClipboardList },
   { href: "/settings", label: "إعدادات التطبيق", icon: Settings },
 ];
 

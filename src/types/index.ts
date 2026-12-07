@@ -5,7 +5,8 @@ export type FoodItemStatus =
   | "available"
   | "claimed"
   | "expired"
-  | "reported";
+  | "reported"
+  | "deleted";
 
 export type ReportReason = "not_found" | "spoiled" | "unsafe" | "other";
 export type ReportStatus = "open" | "reviewed" | "resolved" | "dismissed";
@@ -112,7 +113,7 @@ export interface BannerRecord {
 
 export interface NotificationRecord {
   id: string;
-  type: "new_food_nearby" | "food_expiring" | "system";
+  type: "new_food_nearby" | "food_expiring" | "system" | "violation_warning";
   title: string;
   body: string;
   targetGeohashPrefix: string | null;
@@ -215,6 +216,7 @@ export const FOOD_STATUS_LABELS_AR: Record<FoodItemStatus, string> = {
   claimed: "تم الاستلام",
   expired: "انتهت الصلاحية",
   reported: "تم الإبلاغ عنه",
+  deleted: "محذوف",
 };
 
 export const REPORT_REASON_LABELS_AR: Record<ReportReason, string> = {
@@ -223,3 +225,96 @@ export const REPORT_REASON_LABELS_AR: Record<ReportReason, string> = {
   unsafe: "مخالفة سلامة غذائية",
   other: "أخرى",
 };
+
+export type PartnerType =
+  | "restaurant"
+  | "bakery"
+  | "home_kitchen"
+  | "supermarket"
+  | "charity";
+
+export const PARTNER_TYPE_LABELS_AR: Record<PartnerType, string> = {
+  restaurant: "مطعم",
+  bakery: "مخبز",
+  home_kitchen: "أسرة منتجة",
+  supermarket: "سوبرماركت",
+  charity: "جمعية خيرية",
+};
+
+export interface PartnerRecord {
+  id: string;
+  name: string;
+  type: PartnerType;
+  city: string;
+  neighborhood: string;
+  binId: string | null;
+  binName: string;
+  dailyScheduleAr: string;
+  phone: string;
+  notes: string;
+  isVerified: boolean;
+  isActive: boolean;
+  createdAt: string;
+}
+
+export type AuditAction = "create" | "update" | "delete" | "broadcast" | "resolve";
+
+export type AuditResource =
+  | "bin"
+  | "food"
+  | "report"
+  | "category"
+  | "banner"
+  | "notification"
+  | "settings"
+  | "user"
+  | "partner";
+
+export const AUDIT_ACTION_LABELS_AR: Record<AuditAction, string> = {
+  create: "إضافة",
+  update: "تعديل",
+  delete: "حذف",
+  broadcast: "إرسال إشعار",
+  resolve: "معالجة بلاغ",
+};
+
+export const AUDIT_RESOURCE_LABELS_AR: Record<AuditResource, string> = {
+  bin: "حاوية",
+  food: "إعلان طعام",
+  report: "بلاغ",
+  category: "تصنيف",
+  banner: "بنر",
+  notification: "إشعار",
+  settings: "إعدادات",
+  user: "مشرف",
+  partner: "شريك موثّق",
+};
+
+export interface AuditLogRecord {
+  id: string;
+  actorUid: string;
+  actorEmail: string;
+  actorName: string;
+  actorRole: string;
+  action: AuditAction;
+  resource: AuditResource;
+  resourceId: string;
+  summary: string;
+  createdAt: string;
+}
+
+export interface NeighborhoodHeatMetric {
+  key: string;
+  neighborhood: string;
+  city: string;
+  latitude: number;
+  longitude: number;
+  binCount: number;
+  cooledBinCount: number;
+  totalPublished: number;
+  totalClaimed: number;
+  availableNow: number;
+  expiredCount: number;
+  claimRate: number;
+  demandScore: number;
+}

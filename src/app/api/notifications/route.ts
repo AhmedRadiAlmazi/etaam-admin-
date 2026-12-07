@@ -5,6 +5,7 @@ import {
   getAdminMessaging,
   verifyAdminRequest,
 } from "@/lib/firebase/admin";
+import { logAdminAction } from "@/lib/services/audit-log.service";
 
 export async function POST(request: Request) {
   const admin = await verifyAdminRequest(request.headers.get("authorization"));
@@ -34,6 +35,20 @@ export async function POST(request: Request) {
     );
   }
 
+  if (!binId && admin.role !== "super_admin") {
+    return NextResponse.json(
+      { error: "إرسال الإشعارات العامة لجميع المستخدمين متاح للمدير العام فقط." },
+      { status: 403 }
+    );
+  }
+
+  const settingsSnap = await db.collection("app_settings").doc("global").get();
+  const rawRadius = settingsSnap.data()?.searchRadiusKm;
+  const radiusKm =
+    typeof rawRadius === "number" && Number.isFinite(rawRadius) && rawRadius > 0
+      ? rawRadius
+      : 5;
+
   let targetGeohashPrefix: string | null = null;
   if (binId) {
     const binSnap = await db.collection("bins").doc(binId).get();
@@ -48,7 +63,7 @@ export async function POST(request: Request) {
     foodItemId: null,
     binId,
     targetGeohashPrefix,
-    radiusKm: 5,
+    radiusKm,
     recipientUid: null,
     isRead: false,
     createdAt: FieldValue.serverTimestamp(),
@@ -92,9 +107,18 @@ export async function POST(request: Request) {
       });
       pushSent = true;
     }
-  } catch {
+  } catch (err) {
+    console.warn("FCM push broadcast failed:", err);
     pushSent = false;
   }
+
+  await logAdminAction({
+    admin,
+    action: "broadcast",
+    resource: "notification",
+    resourceId: docRef.id,
+    summary: `إرسال إشعار "${title}" (${topic})`,
+  });
 
   return NextResponse.json({ id: docRef.id, pushSent, topic }, { status: 201 });
 }
@@ -117,5 +141,12 @@ export async function DELETE(request: Request) {
   }
 
   await db.collection("notifications").doc(id).delete();
+  await logAdminAction({
+    admin,
+    action: "delete",
+    resource: "notification",
+    resourceId: id,
+    summary: `حذف الإشعار (${id})`,
+  });
   return NextResponse.json({ ok: true });
 }

@@ -1,4 +1,9 @@
+import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
+import {
+  ADMIN_SESSION_COOKIE,
+  verifyAdminSessionCookie,
+} from "@/lib/firebase/admin";
 
 const USER_AGENT = "EtaamAdminDashboard/1.0 (+https://etaam.org)";
 
@@ -87,6 +92,13 @@ async function searchWithNominatim(query: string): Promise<GeocodeItem[]> {
 }
 
 export async function GET(request: Request) {
+  const cookieStore = await cookies();
+  const sessionCookie = cookieStore.get(ADMIN_SESSION_COOKIE)?.value;
+  const admin = await verifyAdminSessionCookie(sessionCookie);
+  if (!admin) {
+    return NextResponse.json({ error: "غير مصرح لك بهذه العملية" }, { status: 401 });
+  }
+
   const { searchParams } = new URL(request.url);
   const query = searchParams.get("q")?.trim() || "";
 

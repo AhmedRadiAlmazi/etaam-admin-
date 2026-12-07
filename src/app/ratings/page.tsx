@@ -13,13 +13,13 @@ export const dynamic = "force-dynamic";
 
 export default async function RatingsPage() {
   await requireAdminSession();
-  const [items, donors, ratings, categories, bins] = await Promise.all([
+  const [items, ratings, categories, bins] = await Promise.all([
     listRecentFoodItems(),
-    listDonorSummaries(),
     listFoodRatings(),
     listCategories(),
     listBins(),
   ]);
+  const donors = await listDonorSummaries(items);
 
   return (
     <AdminShell

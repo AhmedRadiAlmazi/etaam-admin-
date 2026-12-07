@@ -76,7 +76,7 @@ export async function verifyAdminRequest(authHeader: string | null): Promise<{
 
   try {
     const token = authHeader.slice(7);
-    const decoded = await auth.verifyIdToken(token);
+    const decoded = await auth.verifyIdToken(token, true);
     return await getActiveAdminRole(decoded.uid);
   } catch {
     return null;

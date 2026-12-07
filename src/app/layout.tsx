@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Cairo, IBM_Plex_Sans_Arabic } from "next/font/google";
 import { ThemeProvider } from "@/components/ThemeProvider";
+import { AdminFeedbackProvider } from "@/components/AdminFeedbackProvider";
 import "./globals.css";
 
 const cairo = Cairo({
@@ -50,7 +51,9 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
       <body className="font-sans antialiased bg-etaam-canvas text-etaam-ink selection:bg-etaam-primary/20 selection:text-etaam-primary overflow-x-hidden">
-        <ThemeProvider>{children}</ThemeProvider>
+        <ThemeProvider>
+          <AdminFeedbackProvider>{children}</AdminFeedbackProvider>
+        </ThemeProvider>
       </body>
     </html>
   );
