@@ -139,15 +139,22 @@ export function FoodManager({
     setFeedback(null);
     setBusy(true);
     try {
-      await adminFetch("/api/food", {
+      const res = (await adminFetch("/api/food", {
         method: "PATCH",
         body: JSON.stringify({ id, status }),
-      });
+      })) as { restored?: boolean; apologySent?: boolean; pushSent?: boolean };
+
       if (selectedItem?.id === id) {
         setSelectedItem({ ...selectedItem, status });
       }
-      setFeedback("تم تحديث حالة المنشور بنجاح.");
-      toast.success("تم تحديث الحالة", "تم حفظ الحالة الجديدة للمنشور في Firestore.");
+      if (res.restored && res.apologySent) {
+        const msg = "تمت استعادة المنشور وإرسال إشعار اعتذار لطيف للناشر.";
+        setFeedback(msg);
+        toast.success("تمت الاستعادة وإرسال الاعتذار", msg);
+      } else {
+        setFeedback("تم تحديث حالة المنشور بنجاح.");
+        toast.success("تم تحديث الحالة", "تم حفظ الحالة الجديدة للمنشور في Firestore.");
+      }
       router.refresh();
     } catch (err) {
       const msg = err instanceof Error ? err.message : "تعذر تحديث حالة الإعلان";

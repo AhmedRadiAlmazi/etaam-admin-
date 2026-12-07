@@ -6,6 +6,40 @@ import {
   verifyAdminRequest,
 } from "@/lib/firebase/admin";
 import { logAdminAction } from "@/lib/services/audit-log.service";
+import {
+  DEFAULT_HEARTFELT_MESSAGES,
+  type HeartfeltMessageKey,
+  type HeartfeltMessageTemplate,
+} from "@/types";
+
+async function loadHeartfeltTemplate(
+  db: FirebaseFirestore.Firestore,
+  key: HeartfeltMessageKey
+): Promise<HeartfeltMessageTemplate> {
+  const fallback = DEFAULT_HEARTFELT_MESSAGES[key];
+  try {
+    const snap = await db.collection("app_settings").doc("global").get();
+    const raw = (snap.data()?.heartfeltMessages as Record<string, unknown> | undefined)?.[
+      key
+    ] as Record<string, unknown> | undefined;
+    if (raw && typeof raw === "object") {
+      return {
+        enabled: typeof raw.enabled === "boolean" ? raw.enabled : fallback.enabled,
+        title:
+          typeof raw.title === "string" && raw.title.trim()
+            ? raw.title.trim()
+            : fallback.title,
+        body:
+          typeof raw.body === "string" && raw.body.trim()
+            ? raw.body.trim()
+            : fallback.body,
+      };
+    }
+  } catch {
+    // Fall back to default template
+  }
+  return fallback;
+}
 
 const ALLOWED_STATUSES = [
   "pending_deposit",
@@ -37,20 +71,123 @@ export async function PATCH(request: Request) {
     );
   }
 
-  await db.collection("food_items").doc(id).update({
+  const foodRef = db.collection("food_items").doc(id);
+  const existingSnap = await foodRef.get();
+  if (!existingSnap.exists) {
+    return NextResponse.json({ error: "الإعلان غير موجود" }, { status: 404 });
+  }
+
+  const prevData = existingSnap.data() ?? {};
+  const prevStatus = String(prevData.status ?? "");
+  const title = String(prevData.title ?? id);
+  const binId = typeof prevData.binId === "string" ? prevData.binId : "";
+  const donorUid =
+    typeof prevData.donorUid === "string" ? prevData.donorUid.trim() : "";
+
+  await foodRef.update({
     status,
     updatedAt: FieldValue.serverTimestamp(),
   });
+
+  const isRestored = prevStatus === "deleted" && status !== "deleted";
+
+  // Keep bin counter accurate when restoring directly to available
+  if (isRestored && status === "available" && binId && !binId.includes("/")) {
+    const binRef = db.collection("bins").doc(binId);
+    await db
+      .runTransaction(async (tx) => {
+        const binSnap = await tx.get(binRef);
+        if (!binSnap.exists) return;
+        const current = Number(binSnap.data()?.availableFoodCount ?? 0);
+        tx.update(binRef, {
+          availableFoodCount: current + 1,
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+      })
+      .catch(() => null);
+  }
+
+  // Send targeted apology notification when a deleted post is restored
+  let apologySent = false;
+  let pushSent = false;
+  if (isRestored && donorUid && donorUid !== "local_preview_user") {
+    const tpl = await loadHeartfeltTemplate(db, "onRestorePost");
+    if (tpl.enabled) {
+      const apologyTitle = tpl.title.replace(/\{title\}/g, title);
+      const apologyBody = tpl.body.replace(/\{title\}/g, title);
+
+      try {
+        const notifRef = await db.collection("notifications").add({
+          type: "restoration_apology",
+          severity: "success",
+          title: apologyTitle,
+          body: apologyBody,
+          foodItemId: id,
+          binId: binId || null,
+          targetGeohashPrefix: null,
+          radiusKm: 0,
+          recipientUid: donorUid,
+          isRead: false,
+          createdAt: FieldValue.serverTimestamp(),
+          createdBy: admin.uid,
+        });
+        apologySent = true;
+
+        const userSnap = await db.collection("users").doc(donorUid).get();
+        const fcmToken = userSnap.data()?.fcmToken;
+        const messaging = getAdminMessaging();
+
+        if (typeof fcmToken === "string" && fcmToken.trim() && messaging) {
+          await messaging.send({
+            token: fcmToken.trim(),
+            notification: {
+              title: apologyTitle,
+              body: apologyBody,
+            },
+            android: {
+              priority: "high",
+              notification: {
+                channelId: "etaam_alerts",
+                color: "#10B981",
+                sound: "default",
+                defaultVibrateTimings: true,
+              },
+            },
+            apns: {
+              payload: {
+                aps: {
+                  sound: "default",
+                  badge: 1,
+                },
+              },
+            },
+            data: {
+              type: "restoration_apology",
+              severity: "success",
+              title: apologyTitle,
+              body: apologyBody,
+              notificationId: notifRef.id,
+            },
+          });
+          pushSent = true;
+        }
+      } catch (err) {
+        console.warn("[api/food PATCH] Failed to send restoration apology:", err);
+      }
+    }
+  }
 
   await logAdminAction({
     admin,
     action: "update",
     resource: "food",
     resourceId: id,
-    summary: `تغيير حالة إعلان الطعام (${id}) إلى ${status}`,
+    summary: isRestored
+      ? `استعادة المنشور (${title}) إلى ${status}${apologySent ? " مع إرسال إشعار اعتذار للناشر" : ""}`
+      : `تغيير حالة إعلان الطعام (${title}) إلى ${status}`,
   });
 
-  return NextResponse.json({ ok: true });
+  return NextResponse.json({ ok: true, restored: isRestored, apologySent, pushSent });
 }
 
 export async function DELETE(request: Request) {
@@ -115,66 +252,69 @@ export async function DELETE(request: Request) {
   let warningSent = false;
   let pushSent = false;
   if (!permanent && !alreadyDeleted && donorUid && donorUid !== "local_preview_user") {
-    const warnTitle = "تحذير مخالفة: تم حذف منشورك";
-    const warnBody = `تم حذف منشورك «${title}» لمخالفته سياسات وقوانين منصة إطعام. يُرجى الالتزام بنشر الأطعمة الحقيقية فقط، وفي حال تكرار المخالفة سيتم حظرك نهائياً من التطبيق.`;
+    const tpl = await loadHeartfeltTemplate(db, "onDeleteViolation");
+    if (tpl.enabled) {
+      const warnTitle = tpl.title.replace(/\{title\}/g, title);
+      const warnBody = tpl.body.replace(/\{title\}/g, title);
 
-    try {
-      const notifRef = await db.collection("notifications").add({
-        type: "violation_warning",
-        severity: "danger",
-        title: warnTitle,
-        body: warnBody,
-        foodItemId: id,
-        binId: binId || null,
-        targetGeohashPrefix: null,
-        radiusKm: 0,
-        recipientUid: donorUid,
-        isRead: false,
-        createdAt: FieldValue.serverTimestamp(),
-        createdBy: admin.uid,
-      });
-      warningSent = true;
+      try {
+        const notifRef = await db.collection("notifications").add({
+          type: "violation_warning",
+          severity: "danger",
+          title: warnTitle,
+          body: warnBody,
+          foodItemId: id,
+          binId: binId || null,
+          targetGeohashPrefix: null,
+          radiusKm: 0,
+          recipientUid: donorUid,
+          isRead: false,
+          createdAt: FieldValue.serverTimestamp(),
+          createdBy: admin.uid,
+        });
+        warningSent = true;
 
-      const userSnap = await db.collection("users").doc(donorUid).get();
-      const fcmToken = userSnap.data()?.fcmToken;
-      const messaging = getAdminMessaging();
+        const userSnap = await db.collection("users").doc(donorUid).get();
+        const fcmToken = userSnap.data()?.fcmToken;
+        const messaging = getAdminMessaging();
 
-      if (typeof fcmToken === "string" && fcmToken.trim() && messaging) {
-        await messaging.send({
-          token: fcmToken.trim(),
-          notification: {
-            title: warnTitle,
-            body: warnBody,
-          },
-          android: {
-            priority: "high",
+        if (typeof fcmToken === "string" && fcmToken.trim() && messaging) {
+          await messaging.send({
+            token: fcmToken.trim(),
             notification: {
-              channelId: "etaam_alerts",
-              color: "#DC2626",
-              sound: "default",
-              defaultVibrateTimings: true,
+              title: warnTitle,
+              body: warnBody,
             },
-          },
-          apns: {
-            payload: {
-              aps: {
+            android: {
+              priority: "high",
+              notification: {
+                channelId: "etaam_alerts",
+                color: "#DC2626",
                 sound: "default",
-                badge: 1,
+                defaultVibrateTimings: true,
               },
             },
-          },
-          data: {
-            type: "violation_warning",
-            severity: "danger",
-            title: warnTitle,
-            body: warnBody,
-            notificationId: notifRef.id,
-          },
-        });
-        pushSent = true;
+            apns: {
+              payload: {
+                aps: {
+                  sound: "default",
+                  badge: 1,
+                },
+              },
+            },
+            data: {
+              type: "violation_warning",
+              severity: "danger",
+              title: warnTitle,
+              body: warnBody,
+              notificationId: notifRef.id,
+            },
+          });
+          pushSent = true;
+        }
+      } catch (err) {
+        console.warn("[api/food DELETE] Failed to send publisher warning:", err);
       }
-    } catch (err) {
-      console.warn("[api/food DELETE] Failed to send publisher warning:", err);
     }
   }
 

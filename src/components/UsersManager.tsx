@@ -11,8 +11,15 @@ import {
   UserX,
   Plus,
   X,
+  UtensilsCrossed,
+  Loader2,
 } from "lucide-react";
-import type { AdminUserRecord, DeviceRecord } from "@/types";
+import {
+  FOOD_STATUS_LABELS_AR,
+  type AdminUserRecord,
+  type DeviceRecord,
+  type FoodItemRecord,
+} from "@/types";
 import { adminFetch } from "@/lib/utils/admin-fetch";
 
 function formatShortDate(iso: string): string {
@@ -46,6 +53,28 @@ export function UsersManager({
   const [showCreateAdmin, setShowCreateAdmin] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [historyDevice, setHistoryDevice] = useState<DeviceRecord | null>(null);
+  const [historyItems, setHistoryItems] = useState<FoodItemRecord[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+
+  async function handleOpenHistory(dev: DeviceRecord) {
+    setHistoryDevice(dev);
+    setHistoryItems([]);
+    setHistoryLoading(true);
+    try {
+      const qs = new URLSearchParams();
+      if (dev.uid) qs.set("uid", dev.uid);
+      if (dev.deviceId) qs.set("deviceId", dev.deviceId);
+      const data = (await adminFetch(
+        `/api/users/history?${qs.toString()}`
+      )) as { items?: FoodItemRecord[] };
+      setHistoryItems(data.items ?? []);
+    } catch {
+      setHistoryItems([]);
+    } finally {
+      setHistoryLoading(false);
+    }
+  }
 
   const withAccountCount = initialDevices.filter((d) => d.hasAccount).length;
   const withoutAccountCount = initialDevices.length - withAccountCount;
@@ -200,12 +229,12 @@ export function UsersManager({
               <table className="w-full text-sm text-right">
                 <thead className="bg-etaam-soft/60 border-b border-etaam-border text-xs font-semibold text-etaam-ink-muted">
                   <tr>
-                    <th className="py-3.5 px-5">معرف الجهاز / الاسم</th>
+                    <th className="py-3.5 px-5">معرف الجهاز / المستخدم</th>
                     <th className="py-3.5 px-4">النظام</th>
                     <th className="py-3.5 px-4">حالة الحساب</th>
-                    <th className="py-3.5 px-4">الإشعارات</th>
-                    <th className="py-3.5 px-4">أول تثبيت</th>
-                    <th className="py-3.5 px-5">آخر نشاط</th>
+                    <th className="py-3.5 px-4">المساهمات</th>
+                    <th className="py-3.5 px-4">آخر نشاط</th>
+                    <th className="py-3.5 px-5">سجل الأطعمة</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-etaam-border/60">
@@ -218,8 +247,14 @@ export function UsersManager({
                         <p className="font-semibold text-etaam-ink">
                           {dev.donorDisplayName || "مستخدم بدون اسم"}
                         </p>
+                        {dev.email ? (
+                          <p className="text-xs text-etaam-primary font-medium">
+                            {dev.email}
+                          </p>
+                        ) : null}
                         <p className="font-mono text-[11px] text-etaam-ink-muted">
                           #{dev.deviceId.slice(0, 8)}
+                          {dev.deviceModel ? ` • ${dev.deviceModel}` : ""}
                         </p>
                       </td>
                       <td className="py-3.5 px-4 uppercase text-xs font-semibold text-etaam-ink-muted">
@@ -227,23 +262,37 @@ export function UsersManager({
                       </td>
                       <td className="py-3.5 px-4">
                         <span
-                          className={`inline-flex px-2.5 py-1 rounded-full text-xs font-semibold ${
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold ${
                             dev.hasAccount
                               ? "bg-etaam-light text-etaam-primary"
                               : "bg-etaam-amber-light text-etaam-amber"
                           }`}
                         >
-                          {dev.hasAccount ? "بحساب مسجّل" : "بدون حساب"}
+                          {dev.hasAccount ? "حساب موثّق ✓" : "زائر بدون حساب"}
                         </span>
                       </td>
-                      <td className="py-3.5 px-4 text-xs">
-                        {dev.notificationsEnabled ? "مفعّلة" : "معطّلة"}
+                      <td className="py-3.5 px-4 text-xs tabular-nums">
+                        <span className="font-bold text-etaam-ink">
+                          {dev.publishedCount} وجبة
+                        </span>
+                        {dev.claimedCount > 0 ? (
+                          <span className="block text-[11px] text-etaam-cooling">
+                            {dev.claimedCount} تم استلامها
+                          </span>
+                        ) : null}
                       </td>
                       <td className="py-3.5 px-4 text-xs text-etaam-ink-muted tabular-nums">
-                        {formatShortDate(dev.firstInstalledAt)}
-                      </td>
-                      <td className="py-3.5 px-5 text-xs text-etaam-ink-muted tabular-nums">
                         {formatShortDate(dev.lastActiveAt)}
+                      </td>
+                      <td className="py-3.5 px-5">
+                        <button
+                          type="button"
+                          onClick={() => handleOpenHistory(dev)}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-etaam-border bg-etaam-surface hover:bg-etaam-soft px-3 py-1.5 text-xs font-bold text-etaam-ink transition-colors"
+                        >
+                          <UtensilsCrossed className="h-3.5 w-3.5 text-etaam-primary" />
+                          <span>عرض الأطعمة</span>
+                        </button>
                       </td>
                     </tr>
                   ))}
@@ -251,6 +300,76 @@ export function UsersManager({
               </table>
             )}
           </div>
+
+          {/* Device / User Food History Modal */}
+          {historyDevice ? (
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-xs">
+              <div className="etaam-card w-full max-w-2xl max-h-[82dvh] flex flex-col overflow-hidden">
+                <div className="flex items-center justify-between gap-3 px-6 py-4 border-b border-etaam-border">
+                  <div>
+                    <h3 className="font-display font-extrabold text-base text-etaam-ink">
+                      مساهمات{" "}
+                      {historyDevice.donorDisplayName ||
+                        historyDevice.email ||
+                        `الجهاز #${historyDevice.deviceId.slice(0, 8)}`}
+                    </h3>
+                    <p className="text-xs text-etaam-ink-muted mt-0.5">
+                      {historyDevice.hasAccount
+                        ? `حساب موثّق${historyDevice.email ? ` • ${historyDevice.email}` : ""}`
+                        : "جهاز زائر — ستتوثق مساهماته تلقائياً عند تسجيل الدخول"}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setHistoryDevice(null)}
+                    className="p-2 rounded-xl text-etaam-ink-muted hover:bg-etaam-soft"
+                  >
+                    <X className="h-5 w-5" />
+                  </button>
+                </div>
+
+                <div className="p-5 overflow-y-auto space-y-3">
+                  {historyLoading ? (
+                    <div className="py-12 flex items-center justify-center gap-2 text-sm text-etaam-ink-muted">
+                      <Loader2 className="h-5 w-5 animate-spin text-etaam-primary" />
+                      <span>جاري جلب سجل الأطعمة...</span>
+                    </div>
+                  ) : historyItems.length === 0 ? (
+                    <div className="py-12 text-center text-sm text-etaam-ink-muted">
+                      لم ينشر هذا الجهاز أي أطعمة حتى الآن.
+                    </div>
+                  ) : (
+                    historyItems.map((item) => (
+                      <div
+                        key={item.id}
+                        className="rounded-2xl border border-etaam-border bg-etaam-canvas/50 p-3.5 flex items-center justify-between gap-3"
+                      >
+                        <div className="min-w-0">
+                          <p className="font-bold text-sm text-etaam-ink truncate">
+                            {item.title}
+                          </p>
+                          <p className="text-xs text-etaam-ink-muted mt-0.5 truncate">
+                            {item.categoryNameAr} • {item.binName} •{" "}
+                            {formatShortDate(item.publishedAt)}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          {item.donorHasAccount ? (
+                            <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-etaam-light text-etaam-primary">
+                              موثّق ✓
+                            </span>
+                          ) : null}
+                          <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-etaam-soft text-etaam-ink">
+                            {FOOD_STATUS_LABELS_AR[item.status]}
+                          </span>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            </div>
+          ) : null}
         </div>
       ) : (
         <div className="space-y-6">

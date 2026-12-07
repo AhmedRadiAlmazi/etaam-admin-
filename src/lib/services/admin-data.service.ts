@@ -1,6 +1,7 @@
 import { getAdminFirestore } from "../firebase/admin";
 import {
   DEFAULT_FEATURE_ACCESS,
+  DEFAULT_HEARTFELT_MESSAGES,
   type AdminUserRecord,
   type AppSettingsRecord,
   type AuditAction,
@@ -15,6 +16,8 @@ import {
   type FoodCategoryRecord,
   type FoodItemRecord,
   type FoodRatingRecord,
+  type HeartfeltMessageKey,
+  type HeartfeltMessagesMap,
   type NotificationRecord,
   type PartnerRecord,
   type PartnerType,
@@ -203,16 +206,46 @@ export async function listDevices(): Promise<DeviceRecord[]> {
   const db = getAdminFirestore();
   if (!db) return [];
 
-  const snap = await db
-    .collection("devices")
-    .orderBy("lastActiveAt", "desc")
-    .limit(300)
-    .get();
+  const [snap, foodSnap] = await Promise.all([
+    db.collection("devices").orderBy("lastActiveAt", "desc").limit(300).get(),
+    db.collection("food_items").limit(500).get(),
+  ]);
+
+  const countByKey = new Map<string, { published: number; claimed: number }>();
+  const bump = (key: string, claimed: boolean) => {
+    if (!key) return;
+    const prev = countByKey.get(key) ?? { published: 0, claimed: 0 };
+    prev.published += 1;
+    if (claimed) prev.claimed += 1;
+    countByKey.set(key, prev);
+  };
+
+  for (const doc of foodSnap.docs) {
+    const f = doc.data();
+    const isClaimed = f.status === "claimed";
+    const fUid = String(f.donorUid ?? "");
+    const fDev = String(f.donorDeviceId ?? "");
+    if (fUid) bump(`u:${fUid}`, isClaimed);
+    if (fDev) bump(`d:${fDev}`, isClaimed);
+  }
+
   return snap.docs.map((doc) => {
     const d = doc.data();
+    const uid = String(d.uid ?? "");
+    const byUid = uid ? countByKey.get(`u:${uid}`) : undefined;
+    const byDev = countByKey.get(`d:${doc.id}`);
+    const publishedCount = Math.max(
+      byUid?.published ?? 0,
+      byDev?.published ?? 0,
+      Number(d.publishedCount ?? 0)
+    );
+    const claimedCount = Math.max(byUid?.claimed ?? 0, byDev?.claimed ?? 0);
+
     return {
       deviceId: doc.id,
-      uid: String(d.uid ?? ""),
+      uid,
+      email: String(d.email ?? ""),
+      deviceModel: String(d.deviceModel ?? ""),
       hasAccount: Boolean(d.hasAccount),
       platform: String(d.platform ?? "other"),
       notificationsEnabled: Boolean(d.notificationsEnabled),
@@ -222,6 +255,8 @@ export async function listDevices(): Promise<DeviceRecord[]> {
         : null,
       firstInstalledAt: d.firstInstalledAt?.toDate?.()?.toISOString() ?? "",
       lastActiveAt: d.lastActiveAt?.toDate?.()?.toISOString() ?? "",
+      publishedCount,
+      claimedCount,
     };
   });
 }
@@ -439,6 +474,33 @@ export async function getAppSettings(): Promise<AppSettingsRecord | null> {
     }
   });
 
+  const rawHeartfelt =
+    (d.heartfeltMessages as Record<string, unknown> | undefined) ?? {};
+  const heartfeltMessages: HeartfeltMessagesMap = {
+    ...DEFAULT_HEARTFELT_MESSAGES,
+  };
+  (Object.keys(DEFAULT_HEARTFELT_MESSAGES) as HeartfeltMessageKey[]).forEach(
+    (key) => {
+      const entry = rawHeartfelt[key] as Record<string, unknown> | undefined;
+      if (entry && typeof entry === "object") {
+        heartfeltMessages[key] = {
+          enabled:
+            typeof entry.enabled === "boolean"
+              ? entry.enabled
+              : DEFAULT_HEARTFELT_MESSAGES[key].enabled,
+          title:
+            typeof entry.title === "string" && entry.title.trim()
+              ? entry.title.trim()
+              : DEFAULT_HEARTFELT_MESSAGES[key].title,
+          body:
+            typeof entry.body === "string" && entry.body.trim()
+              ? entry.body.trim()
+              : DEFAULT_HEARTFELT_MESSAGES[key].body,
+        };
+      }
+    }
+  );
+
   return {
     searchRadiusKm: Number(d.searchRadiusKm ?? 5),
     maxPendingDepositMinutes: Number(d.maxPendingDepositMinutes ?? 60),
@@ -447,6 +509,7 @@ export async function getAppSettings(): Promise<AppSettingsRecord | null> {
     maintenanceMode: Boolean(d.maintenanceMode),
     safetyNoticeAr: String(d.safetyNoticeAr ?? ""),
     featureAccess,
+    heartfeltMessages,
   };
 }
 

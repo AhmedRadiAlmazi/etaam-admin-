@@ -167,10 +167,17 @@ export function AdminFeedbackProvider({
                         className={`pointer-events-auto relative overflow-hidden rounded-2xl border ${styles.ring} backdrop-blur-xl shadow-2xl p-4`}
                       >
                         <div className="flex items-start gap-3">
-                          <div
-                            className={`h-10 w-10 rounded-xl flex items-center justify-center shrink-0 ${styles.iconBg}`}
-                          >
-                            <Icon className="h-5 w-5" />
+                          <div className="relative shrink-0">
+                            <img
+                              src="/etaam-logo.svg"
+                              alt="إطعام"
+                              className="h-10 w-10 rounded-full object-cover border border-etaam-border shadow-xs"
+                            />
+                            <span
+                              className={`absolute -bottom-1 -left-1 h-5 w-5 rounded-full flex items-center justify-center ring-2 ring-etaam-surface ${styles.iconBg}`}
+                            >
+                              <Icon className="h-3 w-3" />
+                            </span>
                           </div>
                           <div className="min-w-0 flex-1 pt-0.5">
                             <p className="text-sm font-bold text-etaam-ink leading-snug">

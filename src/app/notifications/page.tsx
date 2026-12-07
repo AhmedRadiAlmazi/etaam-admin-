@@ -1,25 +1,34 @@
 import { AdminShell } from "@/components/AdminShell";
-import { NotificationsManager } from "@/components/NotificationsManager";
+import { NotificationsHub } from "@/components/NotificationsHub";
 import { requireAdminSession } from "@/lib/firebase/session";
-import { listBins, listNotifications } from "@/lib/services/admin-data.service";
+import {
+  getAppSettings,
+  listBins,
+  listNotifications,
+} from "@/lib/services/admin-data.service";
+import { DEFAULT_HEARTFELT_MESSAGES } from "@/types";
 
 export const dynamic = "force-dynamic";
 
 export default async function NotificationsPage() {
   await requireAdminSession();
-  const [notifications, bins] = await Promise.all([
+  const [notifications, bins, settings] = await Promise.all([
     listNotifications(),
     listBins(),
+    getAppSettings(),
   ]);
 
   return (
     <AdminShell
-      title="إدارة الإشعارات والتنبيهات"
-      subtitle="متابعة الإشعارات التلقائية وإرسال تنبيهات مجتمعية أو جغرافية لمستخدمي إطعام"
+      title="إدارة الإشعارات والرسائل القلبية"
+      subtitle="إرسال التنبيهات الجغرافية والمجتمعية، وتخصيص نصوص الرسائل القلبية التلقائية وإشعارات الاعتذار والتحذير"
     >
-      <NotificationsManager
+      <NotificationsHub
         initialNotifications={notifications}
         bins={bins}
+        initialHeartfeltMessages={
+          settings?.heartfeltMessages ?? DEFAULT_HEARTFELT_MESSAGES
+        }
       />
     </AdminShell>
   );

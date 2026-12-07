@@ -64,6 +64,8 @@ export interface FoodItemRecord {
 export interface DeviceRecord {
   deviceId: string;
   uid: string;
+  email: string;
+  deviceModel: string;
   hasAccount: boolean;
   platform: string;
   notificationsEnabled: boolean;
@@ -71,6 +73,8 @@ export interface DeviceRecord {
   lastKnownGeohash5: string | null;
   firstInstalledAt: string;
   lastActiveAt: string;
+  publishedCount: number;
+  claimedCount: number;
 }
 
 export interface FoodRatingRecord {
@@ -113,7 +117,12 @@ export interface BannerRecord {
 
 export interface NotificationRecord {
   id: string;
-  type: "new_food_nearby" | "food_expiring" | "system" | "violation_warning";
+  type:
+    | "new_food_nearby"
+    | "food_expiring"
+    | "system"
+    | "violation_warning"
+    | "restoration_apology";
   title: string;
   body: string;
   targetGeohashPrefix: string | null;
@@ -192,6 +201,127 @@ export const FEATURE_LABELS_AR: Record<
   },
 };
 
+export type HeartfeltMessageKey =
+  | "onPublishFood"
+  | "onConfirmDeposit"
+  | "onClaimFood"
+  | "onRateFood"
+  | "onStartRoute"
+  | "onReportFood"
+  | "onDailyWelcome"
+  | "onRestorePost"
+  | "onDeleteViolation";
+
+export interface HeartfeltMessageTemplate {
+  enabled: boolean;
+  title: string;
+  body: string;
+}
+
+export type HeartfeltMessagesMap = Record<
+  HeartfeltMessageKey,
+  HeartfeltMessageTemplate
+>;
+
+export const HEARTFELT_MESSAGE_META_AR: Record<
+  HeartfeltMessageKey,
+  { label: string; triggerHint: string; tone: "warm" | "success" | "danger" }
+> = {
+  onPublishFood: {
+    label: "عند نشر وجبة جديدة",
+    triggerHint: "تظهر للمتبرع فور حفظ بيانات الوجبة قبل الإيداع",
+    tone: "warm",
+  },
+  onConfirmDeposit: {
+    label: "عند تأكيد وضع الطعام في الحاوية",
+    triggerHint: "تظهر للمتبرع فور تأكيد الإيداع وإتاحة الطعام للقريبين",
+    tone: "success",
+  },
+  onClaimFood: {
+    label: "عند استلام وجبة (للمستفيد)",
+    triggerHint: "تظهر للمستفيد بكل لطف وكرامة بعد تأكيد الاستلام",
+    tone: "warm",
+  },
+  onRateFood: {
+    label: "عند تقييم وجبة",
+    triggerHint: "تظهر للمستخدم بعد إرسال تقييمه للوجبة",
+    tone: "warm",
+  },
+  onStartRoute: {
+    label: "عند بدء التوجه لحاوية على الخريطة",
+    triggerHint: "تظهر عند الضغط على تحديد المسار إلى إحدى الحاويات",
+    tone: "warm",
+  },
+  onReportFood: {
+    label: "عند إرسال بلاغ سلامة",
+    triggerHint: "تظهر شاكرةً للمستخدم حرصه على سلامة الطعام",
+    tone: "warm",
+  },
+  onDailyWelcome: {
+    label: "رسالة الترحيب اليومية اللطيفة",
+    triggerHint: "تظهر مرة واحدة فقط في اليوم وقابلة للإغلاق والتعطيل",
+    tone: "warm",
+  },
+  onRestorePost: {
+    label: "إشعار الاعتذار عند استعادة منشور",
+    triggerHint: "يُرسل للناشر تلقائياً عند استعادة منشور محذوف (يدعم {title})",
+    tone: "success",
+  },
+  onDeleteViolation: {
+    label: "إشعار التحذير عند حذف منشور مخالف",
+    triggerHint: "يُرسل بلون الخطر للناشر عند حذف منشور مخالف (يدعم {title})",
+    tone: "danger",
+  },
+};
+
+export const DEFAULT_HEARTFELT_MESSAGES: HeartfeltMessagesMap = {
+  onPublishFood: {
+    enabled: true,
+    title: "بارك الله في كرمك 🌿",
+    body: "خطوتك هذه قد تُسعد قلباً ينتظر رزقه اليوم — تبقّى فقط وضع الوجبة في الحاوية وتأكيد الإيداع.",
+  },
+  onConfirmDeposit: {
+    enabled: true,
+    title: "جزاك الله خيراً يا صاحب القلب الطيب ✨",
+    body: "أصبحت وجبتك الآن نوراً ومصدر رزق لمن يحتاجها في الحي. شكراً لعطائك الكريم.",
+  },
+  onClaimFood: {
+    enabled: true,
+    title: "بالعافية والهناء على قلبك 🤍",
+    body: "هذا رزقك ساقه الله إليك بكل محبة وكرامة، نسأل الله أن يبارك لك فيه.",
+  },
+  onRateFood: {
+    enabled: true,
+    title: "شكراً لذوقك وكلمتك الطيبة ⭐",
+    body: "تقييمك اللطيف يُسعد المتبرع ويشجعه على الاستمرار في الخير وحفظ النعمة.",
+  },
+  onStartRoute: {
+    enabled: true,
+    title: "رافقتك السلامة في طريقك 🗺️",
+    body: "خطواتك نحو حفظ النعمة مباركة، نتمنى لك وصولاً سهلاً وآمناً.",
+  },
+  onReportFood: {
+    enabled: true,
+    title: "شكراً لحرصك وأمانتك 🛡️",
+    body: "مساهمتك تحمي الجميع وتحفظ جودة النعمة في حاويات إطعام.",
+  },
+  onDailyWelcome: {
+    enabled: true,
+    title: "أهلاً بك في إطعام 🌸",
+    body: "وجودك معنا يصنع فرقاً حقيقياً في حفظ النعمة وإدخال السرور على القلوب.",
+  },
+  onRestorePost: {
+    enabled: true,
+    title: "نعتذر منك بصدق 🤍",
+    body: "تمت استعادة منشورك «{title}» بعد المراجعة وأصبح متاحاً مجدداً. نعتذر عن أي إزعاج ونشكر لك عطاءك وتفهمك.",
+  },
+  onDeleteViolation: {
+    enabled: true,
+    title: "تحذير مخالفة: تم حذف منشورك",
+    body: "تم حذف منشورك «{title}» لمخالفته سياسات وقوانين منصة إطعام. يُرجى الالتزام بنشر الأطعمة الحقيقية فقط، وفي حال تكرار المخالفة سيتم حظرك نهائياً من التطبيق.",
+  },
+};
+
 export interface AppSettingsRecord {
   searchRadiusKm: number;
   maxPendingDepositMinutes: number;
@@ -200,6 +330,7 @@ export interface AppSettingsRecord {
   maintenanceMode: boolean;
   safetyNoticeAr: string;
   featureAccess: FeatureAccessMap;
+  heartfeltMessages?: HeartfeltMessagesMap;
 }
 
 export interface AdminUserRecord {
