@@ -1,10 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Megaphone, Plus, Trash2, CheckCircle2, X } from "lucide-react";
+import { Megaphone, Plus, Trash2, CheckCircle2, X, Search, Download, Pencil, Power } from "lucide-react";
 import type { BannerRecord } from "@/types";
 import { adminFetch } from "@/lib/utils/admin-fetch";
+import { exportRowsToCsv } from "@/lib/utils/csv-export";
+import { SearchableSelect } from "./SearchableSelect";
+import { useAdminFeedback } from "./AdminFeedbackProvider";
 
 const THEME_LABELS: Record<BannerRecord["colorTheme"], string> = {
   emerald: "أخضر إطعام",
@@ -24,6 +27,7 @@ export function BannersManager({
   initialBanners: BannerRecord[];
 }) {
   const router = useRouter();
+  const { confirm, toast } = useAdminFeedback();
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [badge, setBadge] = useState("");
@@ -33,8 +37,50 @@ export function BannersManager({
   const [sortOrder, setSortOrder] = useState("1");
   const [busy, setBusy] = useState(false);
   const [showCreateForm, setShowCreateForm] = useState(false);
+  const [editingBanner, setEditingBanner] = useState<BannerRecord | null>(null);
+  const [editTitle, setEditTitle] = useState("");
+  const [editBody, setEditBody] = useState("");
+  const [editBadge, setEditBadge] = useState("");
+  const [editColorTheme, setEditColorTheme] =
+    useState<BannerRecord["colorTheme"]>("emerald");
+  const [editImageUrl, setEditImageUrl] = useState("");
+  const [editSortOrder, setEditSortOrder] = useState("1");
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "inactive">("all");
+  const [themeFilter, setThemeFilter] = useState<"all" | BannerRecord["colorTheme"]>("all");
+
+  const filteredBanners = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return initialBanners.filter((b) => {
+      if (statusFilter === "active" && !b.isActive) return false;
+      if (statusFilter === "inactive" && b.isActive) return false;
+      if (themeFilter !== "all" && b.colorTheme !== themeFilter) return false;
+      if (!q) return true;
+      return (
+        b.title.toLowerCase().includes(q) ||
+        b.body.toLowerCase().includes(q) ||
+        b.badge.toLowerCase().includes(q)
+      );
+    });
+  }, [initialBanners, searchQuery, statusFilter, themeFilter]);
+
+  function handleExportCsv() {
+    exportRowsToCsv(
+      "etaam-banners",
+      [
+        { header: "المعرف", value: (b) => b.id },
+        { header: "العنوان", value: (b) => b.title },
+        { header: "النص", value: (b) => b.body },
+        { header: "الشارة", value: (b) => b.badge },
+        { header: "النمط", value: (b) => THEME_LABELS[b.colorTheme] },
+        { header: "الترتيب", value: (b) => b.sortOrder },
+        { header: "الحالة", value: (b) => (b.isActive ? "مفعّل" : "مخفي") },
+      ],
+      filteredBanners
+    );
+  }
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
@@ -67,6 +113,48 @@ export function BannersManager({
     }
   }
 
+  function openEditModal(b: BannerRecord) {
+    setError(null);
+    setFeedback(null);
+    setEditingBanner(b);
+    setEditTitle(b.title);
+    setEditBody(b.body);
+    setEditBadge(b.badge);
+    setEditColorTheme(b.colorTheme);
+    setEditImageUrl(b.imageUrl);
+    setEditSortOrder(String(b.sortOrder));
+  }
+
+  async function handleSaveEdit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editingBanner) return;
+    setError(null);
+    setFeedback(null);
+    setBusy(true);
+    try {
+      await adminFetch("/api/banners", {
+        method: "PATCH",
+        body: JSON.stringify({
+          id: editingBanner.id,
+          title: editTitle,
+          body: editBody,
+          badge: editBadge,
+          colorTheme: editColorTheme,
+          imageUrl: editImageUrl,
+          sortOrder: Number(editSortOrder),
+        }),
+      });
+      setEditingBanner(null);
+      setFeedback("تم تعديل البنر بنجاح وسيظهر التحديث فوراً في التطبيق.");
+      toast.success("تم التعديل", "تم حفظ تعديلات البنر الإعلاني.");
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "تعذر تعديل البنر");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function handleToggle(id: string, isActive: boolean) {
     setError(null);
     setBusy(true);
@@ -75,6 +163,10 @@ export function BannersManager({
         method: "PATCH",
         body: JSON.stringify({ id, isActive }),
       });
+      toast.success(
+        isActive ? "تم التفعيل" : "تم الإيقاف",
+        isActive ? "تم تفعيل البنر في التطبيق." : "تم إخفاء البنر فوراً من التطبيق."
+      );
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "تعذر تحديث البنر");
@@ -83,13 +175,22 @@ export function BannersManager({
     }
   }
 
-  async function handleDelete(id: string) {
+  async function handleDelete(b: BannerRecord) {
+    const ok = await confirm({
+      title: `حذف البنر «${b.title}»؟`,
+      description: "سيتم حذف هذا البنر نهائياً وإزالته فوراً من شاشة التطبيق.",
+      confirmLabel: "نعم، حذف البنر",
+      cancelLabel: "إلغاء",
+      tone: "danger",
+    });
+    if (!ok) return;
     setError(null);
     setBusy(true);
     try {
-      await adminFetch(`/api/banners?id=${encodeURIComponent(id)}`, {
+      await adminFetch(`/api/banners?id=${encodeURIComponent(b.id)}`, {
         method: "DELETE",
       });
+      toast.success("تم الحذف", "تم حذف البنر نهائياً من التطبيق.");
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "تعذر حذف البنر");
@@ -122,14 +223,25 @@ export function BannersManager({
               تظهر البنرات المفعّلة تلقائياً في الشاشة الرئيسية لتطبيق إطعام مع حركة انسيابية جذابة
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => setShowCreateForm(true)}
-            className="etaam-btn-primary shrink-0"
-          >
-            <Plus className="h-4 w-4" />
-            <span>إنشاء بنر إعلاني</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              disabled={filteredBanners.length === 0}
+              className="etaam-btn-secondary"
+            >
+              <Download className="h-4 w-4" />
+              <span>تصدير CSV ({filteredBanners.length})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowCreateForm(true)}
+              className="etaam-btn-primary"
+            >
+              <Plus className="h-4 w-4" />
+              <span>إنشاء بنر إعلاني</span>
+            </button>
+          </div>
         </div>
       ) : (
         <form
@@ -198,17 +310,18 @@ export function BannersManager({
           <label className="block text-xs font-semibold text-etaam-ink mb-1.5">
             لون البنر
           </label>
-          <select
+          <SearchableSelect
             value={colorTheme}
-            onChange={(e) =>
-              setColorTheme(e.target.value as BannerRecord["colorTheme"])
+            onChange={(val) =>
+              setColorTheme(val as BannerRecord["colorTheme"])
             }
-            className="etaam-input"
-          >
-            <option value="emerald">أخضر إطعام</option>
-            <option value="cyan">أزرق التبريد</option>
-            <option value="amber">عنبر الضيافة</option>
-          </select>
+            options={[
+              { value: "emerald", label: THEME_LABELS.emerald },
+              { value: "cyan", label: THEME_LABELS.cyan },
+              { value: "amber", label: THEME_LABELS.amber },
+            ]}
+            ariaLabel="لون البنر"
+          />
         </div>
 
         <div>
@@ -253,14 +366,61 @@ export function BannersManager({
       </form>
       )}
 
-      {initialBanners.length === 0 ? (
+      {/* Filter Bar */}
+      <div className="etaam-card p-4 grid grid-cols-1 sm:grid-cols-12 gap-3">
+        <div className="sm:col-span-6 relative">
+          <Search className="h-4 w-4 text-etaam-ink-muted absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="بحث بعنوان البنر، النص، أو الشارة..."
+            className="etaam-input pr-10"
+          />
+        </div>
+        <div className="sm:col-span-3">
+          <SearchableSelect
+            value={statusFilter}
+            onChange={(val) =>
+              setStatusFilter(val as "all" | "active" | "inactive")
+            }
+            options={[
+              { value: "all", label: "كل الحالات" },
+              { value: "active", label: "مفعّل" },
+              { value: "inactive", label: "مخفي / متوقف" },
+            ]}
+            ariaLabel="تصفية بحالة البنر"
+          />
+        </div>
+        <div className="sm:col-span-3">
+          <SearchableSelect
+            value={themeFilter}
+            onChange={(val) =>
+              setThemeFilter(val as "all" | BannerRecord["colorTheme"])
+            }
+            options={[
+              { value: "all", label: "كل الأنماط" },
+              { value: "emerald", label: THEME_LABELS.emerald },
+              { value: "cyan", label: THEME_LABELS.cyan },
+              { value: "amber", label: THEME_LABELS.amber },
+            ]}
+            ariaLabel="تصفية بنمط البنر"
+          />
+        </div>
+      </div>
+
+      {filteredBanners.length === 0 ? (
         <div className="etaam-card p-12 text-center text-sm text-etaam-ink-muted flex flex-col items-center gap-2">
           <Megaphone className="h-6 w-6 text-etaam-primary" />
-          <span>لا توجد بنرات مضافة بعد. أضف أول بنر ليظهر في تطبيق إطعام.</span>
+          <span>
+            {initialBanners.length === 0
+              ? "لا توجد بنرات مضافة بعد. أضف أول بنر ليظهر في تطبيق إطعام."
+              : "لا توجد بنرات مطابقة للفلاتر المحددة."}
+          </span>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {initialBanners.map((b) => (
+          {filteredBanners.map((b) => (
             <div key={b.id} className="etaam-card p-4 space-y-3">
               <div
                 className={`rounded-2xl p-4 text-white bg-gradient-to-bl ${THEME_GRADIENTS[b.colorTheme]}`}
@@ -281,24 +441,34 @@ export function BannersManager({
                   النمط: {THEME_LABELS[b.colorTheme]} • ترتيب #{b.sortOrder}
                 </span>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-1.5">
                   <button
                     type="button"
                     disabled={busy}
                     onClick={() => handleToggle(b.id, !b.isActive)}
-                    className={`px-2.5 py-1 rounded-full font-semibold ${
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full font-semibold transition-all active:scale-95 ${
                       b.isActive
                         ? "bg-etaam-light text-etaam-primary"
                         : "bg-etaam-soft text-etaam-ink-muted"
                     }`}
                   >
-                    {b.isActive ? "مفعّل" : "مخفي"}
+                    <Power className="h-3 w-3" />
+                    <span>{b.isActive ? "مفعّل (إيقاف)" : "مخفي (تفعيل)"}</span>
                   </button>
                   <button
                     type="button"
                     disabled={busy}
-                    onClick={() => handleDelete(b.id)}
-                    className="inline-flex items-center gap-1 text-etaam-danger hover:bg-etaam-danger-light px-2 py-1 rounded-lg"
+                    onClick={() => openEditModal(b)}
+                    className="inline-flex items-center gap-1 text-etaam-ink bg-etaam-soft hover:bg-etaam-primary/10 hover:text-etaam-primary px-2.5 py-1 rounded-lg font-semibold transition-colors"
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                    <span>تعديل</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => handleDelete(b)}
+                    className="inline-flex items-center gap-1 text-etaam-danger hover:bg-etaam-danger-light px-2 py-1 rounded-lg font-semibold transition-colors"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                     <span>حذف</span>
@@ -309,6 +479,133 @@ export function BannersManager({
           ))}
         </div>
       )}
+
+      {editingBanner ? (
+        <div
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => !busy && setEditingBanner(null)}
+        >
+          <form
+            onSubmit={handleSaveEdit}
+            onClick={(e) => e.stopPropagation()}
+            className="etaam-card w-full max-w-xl p-6 grid grid-cols-1 md:grid-cols-2 gap-4 shadow-2xl"
+          >
+            <div className="md:col-span-2 flex items-start justify-between gap-3">
+              <div>
+                <h2 className="font-bold text-lg text-etaam-ink">
+                  تعديل البنر الإعلاني
+                </h2>
+                <p className="text-xs text-etaam-ink-muted mt-0.5">
+                  تظهر التعديلات فورياً داخل الشاشة الرئيسية لتطبيق إطعام
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setEditingBanner(null)}
+                className="etaam-btn-secondary shrink-0 px-3 py-1.5 text-xs"
+              >
+                <X className="h-4 w-4" />
+                <span>إغلاق</span>
+              </button>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-etaam-ink mb-1.5">
+                عنوان البنر *
+              </label>
+              <input
+                required
+                value={editTitle}
+                onChange={(e) => setEditTitle(e.target.value)}
+                className="etaam-input"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-etaam-ink mb-1.5">
+                شارة صغيرة (اختياري)
+              </label>
+              <input
+                value={editBadge}
+                onChange={(e) => setEditBadge(e.target.value)}
+                className="etaam-input"
+              />
+            </div>
+
+            <div className="md:col-span-2">
+              <label className="block text-xs font-semibold text-etaam-ink mb-1.5">
+                نص الإعلان *
+              </label>
+              <textarea
+                required
+                rows={2}
+                value={editBody}
+                onChange={(e) => setEditBody(e.target.value)}
+                className="etaam-input"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-etaam-ink mb-1.5">
+                لون البنر
+              </label>
+              <SearchableSelect
+                value={editColorTheme}
+                onChange={(val) =>
+                  setEditColorTheme(val as BannerRecord["colorTheme"])
+                }
+                options={[
+                  { value: "emerald", label: THEME_LABELS.emerald },
+                  { value: "cyan", label: THEME_LABELS.cyan },
+                  { value: "amber", label: THEME_LABELS.amber },
+                ]}
+                ariaLabel="لون البنر"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-etaam-ink mb-1.5">
+                ترتيب الظهور
+              </label>
+              <input
+                type="number"
+                min="1"
+                value={editSortOrder}
+                onChange={(e) => setEditSortOrder(e.target.value)}
+                className="etaam-input tabular-nums"
+              />
+            </div>
+
+            <div className="md:col-span-2">
+              <label className="block text-xs font-semibold text-etaam-ink mb-1.5">
+                رابط صورة للبنر (اختياري)
+              </label>
+              <input
+                type="url"
+                value={editImageUrl}
+                onChange={(e) => setEditImageUrl(e.target.value)}
+                placeholder="https://..."
+                className="etaam-input"
+              />
+            </div>
+
+            <div className="md:col-span-2 flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setEditingBanner(null)}
+                className="etaam-btn-secondary"
+              >
+                إلغاء
+              </button>
+              <button type="submit" disabled={busy} className="etaam-btn-primary">
+                <span>{busy ? "جاري الحفظ..." : "حفظ التعديلات"}</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      ) : null}
     </div>
   );
 }

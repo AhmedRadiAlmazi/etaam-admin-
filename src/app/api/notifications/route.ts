@@ -66,6 +66,7 @@ export async function POST(request: Request) {
     radiusKm,
     recipientUid: null,
     isRead: false,
+    isActive: true,
     createdAt: FieldValue.serverTimestamp(),
     createdBy: admin.uid,
   });
@@ -121,6 +122,54 @@ export async function POST(request: Request) {
   });
 
   return NextResponse.json({ id: docRef.id, pushSent, topic }, { status: 201 });
+}
+
+export async function PATCH(request: Request) {
+  const admin = await verifyAdminRequest(request.headers.get("authorization"));
+  if (!admin) {
+    return NextResponse.json({ error: "غير مصرح لك بهذه العملية" }, { status: 401 });
+  }
+
+  const db = getAdminFirestore();
+  if (!db) {
+    return NextResponse.json({ error: "Firebase Admin SDK غير مهيأ" }, { status: 503 });
+  }
+
+  const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+  if (!body) {
+    return NextResponse.json({ error: "صيغة الطلب غير صالحة" }, { status: 400 });
+  }
+  const id = typeof body.id === "string" ? body.id.trim() : "";
+  if (!id || id.includes("/")) {
+    return NextResponse.json({ error: "معرف الإشعار غير صالح" }, { status: 400 });
+  }
+
+  const updates: Record<string, unknown> = {
+    updatedAt: FieldValue.serverTimestamp(),
+  };
+  if (typeof body.title === "string" && body.title.trim().length >= 2) {
+    updates.title = body.title.trim();
+  }
+  if (typeof body.body === "string" && body.body.trim().length >= 3) {
+    updates.body = body.body.trim();
+  }
+  if (typeof body.isActive === "boolean") {
+    updates.isActive = body.isActive;
+  }
+
+  await db.collection("notifications").doc(id).update(updates);
+  await logAdminAction({
+    admin,
+    action: "update",
+    resource: "notification",
+    resourceId: id,
+    summary:
+      typeof body.isActive === "boolean"
+        ? `${body.isActive ? "إظهار" : "إيقاف وإخفاء"} الإشعار (${id})`
+        : `تعديل نص الإشعار (${id})`,
+  });
+
+  return NextResponse.json({ ok: true });
 }
 
 export async function DELETE(request: Request) {

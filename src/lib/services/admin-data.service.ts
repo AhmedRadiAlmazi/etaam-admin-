@@ -1,4 +1,11 @@
+import { unstable_cache } from "next/cache";
 import { getAdminFirestore } from "../firebase/admin";
+
+export const ADMIN_CACHE_TAGS = {
+  bins: "admin-bins",
+  categories: "admin-categories",
+  settings: "admin-settings",
+} as const;
 import {
   DEFAULT_FEATURE_ACCESS,
   DEFAULT_HEARTFELT_MESSAGES,
@@ -118,7 +125,7 @@ export async function getDashboardStats(): Promise<DashboardStats> {
   };
 }
 
-export async function listBins(): Promise<BinRecord[]> {
+async function fetchBinsUncached(): Promise<BinRecord[]> {
   const db = getAdminFirestore();
   if (!db) return [];
 
@@ -142,7 +149,17 @@ export async function listBins(): Promise<BinRecord[]> {
   });
 }
 
-export async function listCategories(): Promise<FoodCategoryRecord[]> {
+const getCachedBins = unstable_cache(fetchBinsUncached, ["admin-bins-list"], {
+  revalidate: 60,
+  tags: [ADMIN_CACHE_TAGS.bins],
+});
+
+export async function listBins(max?: number): Promise<BinRecord[]> {
+  const bins = await getCachedBins();
+  return typeof max === "number" && max > 0 ? bins.slice(0, max) : bins;
+}
+
+async function fetchCategoriesUncached(): Promise<FoodCategoryRecord[]> {
   const db = getAdminFirestore();
   if (!db) return [];
 
@@ -166,14 +183,29 @@ export async function listCategories(): Promise<FoodCategoryRecord[]> {
   });
 }
 
-export async function listRecentFoodItems(): Promise<FoodItemRecord[]> {
+const getCachedCategories = unstable_cache(
+  fetchCategoriesUncached,
+  ["admin-categories-list"],
+  {
+    revalidate: 300,
+    tags: [ADMIN_CACHE_TAGS.categories],
+  }
+);
+
+export async function listCategories(): Promise<FoodCategoryRecord[]> {
+  return getCachedCategories();
+}
+
+export async function listRecentFoodItems(
+  max = 200
+): Promise<FoodItemRecord[]> {
   const db = getAdminFirestore();
   if (!db) return [];
 
   const snap = await db
     .collection("food_items")
     .orderBy("createdAt", "desc")
-    .limit(200)
+    .limit(max)
     .get();
   return snap.docs.map((doc) => {
     const d = doc.data();
@@ -202,13 +234,23 @@ export async function listRecentFoodItems(): Promise<FoodItemRecord[]> {
   });
 }
 
-export async function listDevices(): Promise<DeviceRecord[]> {
+export async function listDevices(options?: {
+  includeFoodStats?: boolean;
+}): Promise<DeviceRecord[]> {
   const db = getAdminFirestore();
   if (!db) return [];
 
+  const includeFoodStats = options?.includeFoodStats ?? true;
+
   const [snap, foodSnap] = await Promise.all([
     db.collection("devices").orderBy("lastActiveAt", "desc").limit(300).get(),
-    db.collection("food_items").limit(500).get(),
+    includeFoodStats
+      ? db
+          .collection("food_items")
+          .select("status", "donorUid", "donorDeviceId")
+          .limit(500)
+          .get()
+      : Promise.resolve(null),
   ]);
 
   const countByKey = new Map<string, { published: number; claimed: number }>();
@@ -220,13 +262,15 @@ export async function listDevices(): Promise<DeviceRecord[]> {
     countByKey.set(key, prev);
   };
 
-  for (const doc of foodSnap.docs) {
-    const f = doc.data();
-    const isClaimed = f.status === "claimed";
-    const fUid = String(f.donorUid ?? "");
-    const fDev = String(f.donorDeviceId ?? "");
-    if (fUid) bump(`u:${fUid}`, isClaimed);
-    if (fDev) bump(`d:${fDev}`, isClaimed);
+  if (foodSnap) {
+    for (const doc of foodSnap.docs) {
+      const f = doc.data();
+      const isClaimed = f.status === "claimed";
+      const fUid = String(f.donorUid ?? "");
+      const fDev = String(f.donorDeviceId ?? "");
+      if (fUid) bump(`u:${fUid}`, isClaimed);
+      if (fDev) bump(`d:${fDev}`, isClaimed);
+    }
   }
 
   return snap.docs.map((doc) => {
@@ -289,14 +333,10 @@ export async function listFoodRatings(): Promise<FoodRatingRecord[]> {
   });
 }
 
-export async function listDonorSummaries(
-  prefetchedItems?: FoodItemRecord[]
-): Promise<DonorSummaryRecord[]> {
-  const [items, devices] = await Promise.all([
-    prefetchedItems ? Promise.resolve(prefetchedItems) : listRecentFoodItems(),
-    listDevices(),
-  ]);
-
+export function buildDonorSummaries(
+  items: FoodItemRecord[],
+  devices: DeviceRecord[]
+): DonorSummaryRecord[] {
   const deviceByUid = new Map<string, DeviceRecord>();
   for (const dev of devices) {
     if (dev.uid) deviceByUid.set(dev.uid, dev);
@@ -367,6 +407,16 @@ export async function listDonorSummaries(
     });
 }
 
+export async function listDonorSummaries(
+  prefetchedItems?: FoodItemRecord[]
+): Promise<DonorSummaryRecord[]> {
+  const [items, devices] = await Promise.all([
+    prefetchedItems ? Promise.resolve(prefetchedItems) : listRecentFoodItems(),
+    listDevices({ includeFoodStats: false }),
+  ]);
+  return buildDonorSummaries(items, devices);
+}
+
 export async function listBanners(): Promise<BannerRecord[]> {
   const db = getAdminFirestore();
   if (!db) return [];
@@ -401,7 +451,7 @@ export async function listNotifications(): Promise<NotificationRecord[]> {
   const snap = await db
     .collection("notifications")
     .orderBy("createdAt", "desc")
-    .limit(60)
+    .limit(150)
     .get();
   return snap.docs.map((doc) => {
     const d = doc.data();
@@ -410,10 +460,14 @@ export async function listNotifications(): Promise<NotificationRecord[]> {
       type: d.type ?? "system",
       title: String(d.title ?? ""),
       body: String(d.body ?? ""),
+      binId: d.binId ? String(d.binId) : null,
+      foodItemId: d.foodItemId ? String(d.foodItemId) : null,
+      recipientUid: d.recipientUid ? String(d.recipientUid) : null,
       targetGeohashPrefix: d.targetGeohashPrefix
         ? String(d.targetGeohashPrefix)
         : null,
       radiusKm: Number(d.radiusKm ?? 5),
+      isActive: d.isActive !== false,
       createdAt: d.createdAt?.toDate?.()?.toISOString() ?? "",
     };
   });
@@ -459,7 +513,7 @@ export async function listAdminUsers(): Promise<AdminUserRecord[]> {
   });
 }
 
-export async function getAppSettings(): Promise<AppSettingsRecord | null> {
+async function fetchAppSettingsUncached(): Promise<AppSettingsRecord | null> {
   const db = getAdminFirestore();
   if (!db) return null;
 
@@ -511,6 +565,19 @@ export async function getAppSettings(): Promise<AppSettingsRecord | null> {
     featureAccess,
     heartfeltMessages,
   };
+}
+
+const getCachedAppSettings = unstable_cache(
+  fetchAppSettingsUncached,
+  ["admin-app-settings"],
+  {
+    revalidate: 300,
+    tags: [ADMIN_CACHE_TAGS.settings],
+  }
+);
+
+export async function getAppSettings(): Promise<AppSettingsRecord | null> {
+  return getCachedAppSettings();
 }
 
 export async function listPartners(): Promise<PartnerRecord[]> {

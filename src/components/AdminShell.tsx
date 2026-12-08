@@ -4,7 +4,6 @@ import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { signOut } from "firebase/auth";
-import { motion } from "framer-motion";
 import {
   LayoutDashboard,
   MapPin,
@@ -58,15 +57,9 @@ const DOCK_ITEMS = [
   { href: "/notifications", label: "الإشعارات", icon: Bell },
 ];
 
-export function AdminShell({
-  title,
-  subtitle,
-  actions,
+export function AdminLayoutShell({
   children,
 }: {
-  title: string;
-  subtitle?: string;
-  actions?: React.ReactNode;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
@@ -96,19 +89,12 @@ export function AdminShell({
             key={item.href}
             href={item.href}
             onClick={() => setMobileOpen(false)}
-            className={`group relative flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-sm font-semibold transition-all duration-200 ${
+            className={`group relative flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-sm font-semibold transition-all duration-150 ${
               active
-                ? "text-white"
+                ? "text-white etaam-nav-active"
                 : "text-etaam-ink-muted hover:bg-etaam-soft hover:text-etaam-ink"
             }`}
           >
-            {active ? (
-              <motion.span
-                layoutId="adminSidebarActivePill"
-                transition={{ type: "spring", stiffness: 380, damping: 32 }}
-                className="absolute inset-0 rounded-2xl etaam-nav-active -z-0"
-              />
-            ) : null}
             <Icon
               className={`relative z-10 h-[18px] w-[18px] transition-colors ${
                 active
@@ -239,27 +225,7 @@ export function AdminShell({
         </header>
 
         <main className="flex-1 px-5 py-7 sm:px-8 lg:px-10 lg:py-9 pb-28">
-          <div className="max-w-[1320px] mx-auto etaam-enter">
-            <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-8">
-              <div>
-                <h1 className="font-display text-2xl sm:text-[30px] font-black text-etaam-ink tracking-tight leading-snug">
-                  {title}
-                </h1>
-                {subtitle ? (
-                  <p className="text-sm text-etaam-ink-muted mt-1.5 max-w-2xl leading-relaxed">
-                    {subtitle}
-                  </p>
-                ) : null}
-              </div>
-              {actions ? (
-                <div className="flex items-center gap-2.5 shrink-0">
-                  {actions}
-                </div>
-              ) : null}
-            </div>
-
-            {children}
-          </div>
+          <div className="max-w-[1320px] mx-auto">{children}</div>
         </main>
 
         {/* Floating Quick Actions Dock (Matching Approved Concept) */}

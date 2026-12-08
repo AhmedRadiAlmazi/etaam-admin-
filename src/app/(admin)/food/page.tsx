@@ -1,4 +1,4 @@
-import { AdminShell } from "@/components/AdminShell";
+import { AdminPageFrame } from "@/components/AdminPageFrame";
 import { FoodManager } from "@/components/FoodManager";
 import { requireAdminSession } from "@/lib/firebase/session";
 import {
@@ -12,15 +12,15 @@ export default async function FoodPage() {
   await requireAdminSession();
   const [items, devices] = await Promise.all([
     listRecentFoodItems(),
-    listDevices(),
+    listDevices({ includeFoodStats: false }),
   ]);
 
   return (
-    <AdminShell
+    <AdminPageFrame
       title="إدارة إعلانات الطعام"
       subtitle="اضغط على أي منشور لعرض صورته وكافة بياناته وهوية الناشر وجهازه، مع إمكانية تعديل الحالة أو حذف المنشورات الوهمية"
     >
       <FoodManager initialItems={items} devices={devices} />
-    </AdminShell>
+    </AdminPageFrame>
   );
 }

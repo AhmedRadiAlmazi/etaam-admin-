@@ -13,7 +13,7 @@ import {
   AlertTriangle,
   Sparkles,
 } from "lucide-react";
-import { AdminShell } from "@/components/AdminShell";
+import { AdminPageFrame } from "@/components/AdminPageFrame";
 import { requireAdminSession } from "@/lib/firebase/session";
 import {
   getDashboardStats,
@@ -56,8 +56,8 @@ export default async function DashboardPage() {
   await requireAdminSession();
   const [stats, bins, recentFood] = await Promise.all([
     getDashboardStats(),
-    listBins(),
-    listRecentFoodItems(),
+    listBins(5),
+    listRecentFoodItems(6),
   ]);
 
   const coolingRatio =
@@ -66,7 +66,7 @@ export default async function DashboardPage() {
       : 0;
 
   return (
-    <AdminShell
+    <AdminPageFrame
       title="لوحة الإحصائيات والعمليات"
       subtitle="متابعة حية لأثر منصة إطعام، جاهزية الحاويات المبردة، وسلامة الإعلانات من Cloud Firestore"
       actions={
@@ -396,6 +396,6 @@ export default async function DashboardPage() {
           </div>
         </div>
       </section>
-    </AdminShell>
+    </AdminPageFrame>
   );
 }

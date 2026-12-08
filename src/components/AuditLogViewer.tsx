@@ -7,7 +7,10 @@ import {
   ShieldCheck,
   Clock,
   Filter,
+  Download,
 } from "lucide-react";
+import { exportRowsToCsv } from "@/lib/utils/csv-export";
+import { SearchableSelect } from "./SearchableSelect";
 import {
   AUDIT_ACTION_LABELS_AR,
   AUDIT_RESOURCE_LABELS_AR,
@@ -58,6 +61,22 @@ export function AuditLogViewer({ logs }: { logs: AuditLogRecord[] }) {
     });
   }, [logs, query, resourceFilter, actionFilter]);
 
+  function handleExportCsv() {
+    exportRowsToCsv(
+      "etaam-audit-logs",
+      [
+        { header: "التاريخ", value: (l) => l.createdAt },
+        { header: "المشرف", value: (l) => l.actorName },
+        { header: "البريد", value: (l) => l.actorEmail },
+        { header: "القسم", value: (l) => AUDIT_RESOURCE_LABELS_AR[l.resource] ?? l.resource },
+        { header: "الإجراء", value: (l) => AUDIT_ACTION_LABELS_AR[l.action] ?? l.action },
+        { header: "معرف العنصر", value: (l) => l.resourceId },
+        { header: "التفاصيل", value: (l) => l.summary },
+      ],
+      filtered
+    );
+  }
+
   return (
     <div className="space-y-6">
       {/* Filter Bar */}
@@ -74,41 +93,39 @@ export function AuditLogViewer({ logs }: { logs: AuditLogRecord[] }) {
             />
           </div>
           <div className="md:col-span-3">
-            <select
+            <SearchableSelect
               value={resourceFilter}
-              onChange={(e) => setResourceFilter(e.target.value)}
-              className="etaam-input"
-              aria-label="تصفية حسب القسم"
-            >
-              <option value="all">كل الأقسام</option>
-              {(Object.keys(AUDIT_RESOURCE_LABELS_AR) as AuditResource[]).map(
-                (key) => (
-                  <option key={key} value={key}>
-                    {AUDIT_RESOURCE_LABELS_AR[key]}
-                  </option>
-                )
-              )}
-            </select>
+              onChange={setResourceFilter}
+              options={[
+                { value: "all", label: "كل الأقسام" },
+                ...(Object.keys(AUDIT_RESOURCE_LABELS_AR) as AuditResource[]).map(
+                  (key) => ({
+                    value: key,
+                    label: AUDIT_RESOURCE_LABELS_AR[key],
+                  })
+                ),
+              ]}
+              ariaLabel="تصفية حسب القسم"
+            />
           </div>
           <div className="md:col-span-3">
-            <select
+            <SearchableSelect
               value={actionFilter}
-              onChange={(e) => setActionFilter(e.target.value)}
-              className="etaam-input"
-              aria-label="تصفية حسب الإجراء"
-            >
-              <option value="all">كل الإجراءات</option>
-              {(Object.keys(AUDIT_ACTION_LABELS_AR) as AuditAction[]).map(
-                (key) => (
-                  <option key={key} value={key}>
-                    {AUDIT_ACTION_LABELS_AR[key]}
-                  </option>
-                )
-              )}
-            </select>
+              onChange={setActionFilter}
+              options={[
+                { value: "all", label: "كل الإجراءات" },
+                ...(Object.keys(AUDIT_ACTION_LABELS_AR) as AuditAction[]).map(
+                  (key) => ({
+                    value: key,
+                    label: AUDIT_ACTION_LABELS_AR[key],
+                  })
+                ),
+              ]}
+              ariaLabel="تصفية حسب الإجراء"
+            />
           </div>
         </div>
-        <div className="flex items-center justify-between mt-3 pt-3 border-t border-etaam-border/60 text-xs text-etaam-ink-muted">
+        <div className="flex flex-wrap items-center justify-between gap-2 mt-3 pt-3 border-t border-etaam-border/60 text-xs text-etaam-ink-muted">
           <span className="inline-flex items-center gap-1.5">
             <Filter className="h-3.5 w-3.5" />
             <span>
@@ -116,7 +133,18 @@ export function AuditLogViewer({ logs }: { logs: AuditLogRecord[] }) {
               أصل {logs.length} عملية مسجلة
             </span>
           </span>
-          <span>السجل للقراءة فقط ولا يمكن حذفه أو تعديله</span>
+          <div className="flex items-center gap-3">
+            <span>السجل للقراءة فقط ولا يمكن حذفه أو تعديله</span>
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              disabled={filtered.length === 0}
+              className="etaam-btn-secondary py-1.5 px-3 text-xs"
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span>تصدير CSV ({filtered.length})</span>
+            </button>
+          </div>
         </div>
       </div>
 

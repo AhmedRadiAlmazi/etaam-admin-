@@ -1,6 +1,8 @@
+import { revalidateTag } from "next/cache";
 import { NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { getAdminFirestore, verifyAdminRequest } from "@/lib/firebase/admin";
+import { ADMIN_CACHE_TAGS } from "@/lib/services/admin-data.service";
 import { logAdminAction } from "@/lib/services/audit-log.service";
 
 export async function POST(request: Request) {
@@ -49,6 +51,7 @@ export async function POST(request: Request) {
     summary: `إضافة تصنيف طعام جديد: ${nameAr}`,
   });
 
+  revalidateTag(ADMIN_CACHE_TAGS.categories);
   return NextResponse.json({ id: docRef.id }, { status: 201 });
 }
 
@@ -75,6 +78,9 @@ export async function PATCH(request: Request) {
   if (typeof body.nameAr === "string" && body.nameAr.trim().length >= 2) {
     updates.nameAr = body.nameAr.trim();
   }
+  if (typeof body.nameEn === "string") {
+    updates.nameEn = body.nameEn.trim();
+  }
   if (typeof body.requiresCooling === "boolean") {
     updates.requiresCooling = body.requiresCooling;
   }
@@ -99,5 +105,42 @@ export async function PATCH(request: Request) {
     resourceId: id,
     summary: `تحديث تصنيف الطعام (${typeof updates.nameAr === "string" ? updates.nameAr : id})`,
   });
+  revalidateTag(ADMIN_CACHE_TAGS.categories);
+  return NextResponse.json({ ok: true });
+}
+
+export async function DELETE(request: Request) {
+  const admin = await verifyAdminRequest(request.headers.get("authorization"));
+  if (!admin) {
+    return NextResponse.json({ error: "غير مصرح لك بهذه العملية" }, { status: 401 });
+  }
+  const db = getAdminFirestore();
+  if (!db) {
+    return NextResponse.json({ error: "Firebase Admin SDK غير مهيأ" }, { status: 503 });
+  }
+
+  const { searchParams } = new URL(request.url);
+  const id = searchParams.get("id")?.trim();
+  if (!id) {
+    return NextResponse.json({ error: "معرف التصنيف مطلوب" }, { status: 400 });
+  }
+
+  const docRef = db.collection("food_categories").doc(id);
+  const snap = await docRef.get();
+  const catName =
+    snap.exists && typeof snap.data()?.nameAr === "string"
+      ? (snap.data()?.nameAr as string)
+      : id;
+
+  await docRef.delete();
+  await logAdminAction({
+    admin,
+    action: "delete",
+    resource: "category",
+    resourceId: id,
+    summary: `حذف تصنيف الطعام (${catName})`,
+  });
+
+  revalidateTag(ADMIN_CACHE_TAGS.categories);
   return NextResponse.json({ ok: true });
 }

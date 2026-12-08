@@ -1,10 +1,11 @@
-import { AdminShell } from "@/components/AdminShell";
+import { AdminPageFrame } from "@/components/AdminPageFrame";
 import { RatingsManager } from "@/components/RatingsManager";
 import { requireAdminSession } from "@/lib/firebase/session";
 import {
+  buildDonorSummaries,
   listBins,
   listCategories,
-  listDonorSummaries,
+  listDevices,
   listFoodRatings,
   listRecentFoodItems,
 } from "@/lib/services/admin-data.service";
@@ -13,16 +14,17 @@ export const dynamic = "force-dynamic";
 
 export default async function RatingsPage() {
   await requireAdminSession();
-  const [items, ratings, categories, bins] = await Promise.all([
+  const [items, ratings, categories, bins, devices] = await Promise.all([
     listRecentFoodItems(),
     listFoodRatings(),
     listCategories(),
     listBins(),
+    listDevices({ includeFoodStats: false }),
   ]);
-  const donors = await listDonorSummaries(items);
+  const donors = buildDonorSummaries(items, devices);
 
   return (
-    <AdminShell
+    <AdminPageFrame
       title="التقييمات وأصحاب الطعام"
       subtitle="فرز الأطعمة حسب تقييمات المستفيدين بعد الاستلام، ومعرفة أكثر الناشرين تميزاً وحالة حساباتهم"
     >
@@ -33,6 +35,6 @@ export default async function RatingsPage() {
         categories={categories}
         bins={bins}
       />
-    </AdminShell>
+    </AdminPageFrame>
   );
 }

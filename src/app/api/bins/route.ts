@@ -1,6 +1,8 @@
+import { revalidateTag } from "next/cache";
 import { NextResponse } from "next/server";
 import { FieldValue, GeoPoint } from "firebase-admin/firestore";
 import { getAdminFirestore, verifyAdminRequest } from "@/lib/firebase/admin";
+import { ADMIN_CACHE_TAGS } from "@/lib/services/admin-data.service";
 import { logAdminAction } from "@/lib/services/audit-log.service";
 import { encodeGeohash, isValidCoordinates } from "@/lib/utils/geohash";
 
@@ -55,6 +57,7 @@ export async function POST(request: Request) {
     summary: `إضافة حاوية جديدة: ${name}`,
   });
 
+  revalidateTag(ADMIN_CACHE_TAGS.bins);
   return NextResponse.json({ id: docRef.id }, { status: 201 });
 }
 
@@ -124,6 +127,7 @@ export async function PATCH(request: Request) {
     resourceId: id,
     summary: `تعديل بيانات الحاوية (${typeof updates.name === "string" ? updates.name : id})`,
   });
+  revalidateTag(ADMIN_CACHE_TAGS.bins);
   return NextResponse.json({ ok: true });
 }
 
@@ -175,5 +179,6 @@ export async function DELETE(request: Request) {
     resourceId: id,
     summary: `حذف الحاوية (${id})`,
   });
+  revalidateTag(ADMIN_CACHE_TAGS.bins);
   return NextResponse.json({ ok: true });
 }

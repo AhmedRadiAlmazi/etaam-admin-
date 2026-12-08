@@ -1,4 +1,4 @@
-import { AdminShell } from "@/components/AdminShell";
+import { AdminPageFrame } from "@/components/AdminPageFrame";
 import { ReportsManager } from "@/components/ReportsManager";
 import { requireAdminSession } from "@/lib/firebase/session";
 import { listReports } from "@/lib/services/admin-data.service";
@@ -10,11 +10,11 @@ export default async function ReportsPage() {
   const reports = await listReports();
 
   return (
-    <AdminShell
+    <AdminPageFrame
       title="إدارة البلاغات"
       subtitle="مراجعة بلاغات الطعام غير الموجود أو التالف وإغلاقها أو إخفاء الإعلان"
     >
       <ReportsManager initialReports={reports} />
-    </AdminShell>
+    </AdminPageFrame>
   );
 }

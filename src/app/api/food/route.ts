@@ -1,3 +1,4 @@
+import { revalidateTag } from "next/cache";
 import { NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import {
@@ -5,6 +6,7 @@ import {
   getAdminMessaging,
   verifyAdminRequest,
 } from "@/lib/firebase/admin";
+import { ADMIN_CACHE_TAGS } from "@/lib/services/admin-data.service";
 import { logAdminAction } from "@/lib/services/audit-log.service";
 import {
   DEFAULT_HEARTFELT_MESSAGES,
@@ -62,13 +64,19 @@ export async function PATCH(request: Request) {
 
   const body = (await request.json()) as Record<string, unknown>;
   const id = typeof body.id === "string" ? body.id.trim() : "";
-  const status = typeof body.status === "string" ? body.status.trim() : "";
+  const rawStatus = typeof body.status === "string" ? body.status.trim() : "";
+  const editedTitle = typeof body.title === "string" ? body.title.trim() : undefined;
+  const editedDescription =
+    typeof body.description === "string" ? body.description.trim() : undefined;
 
-  if (!id || !ALLOWED_STATUSES.includes(status)) {
-    return NextResponse.json(
-      { error: "معرف الإعلان أو الحالة غير صالحة" },
-      { status: 400 }
-    );
+  if (!id || id.includes("/")) {
+    return NextResponse.json({ error: "معرف الإعلان غير صالح" }, { status: 400 });
+  }
+  if (rawStatus && !ALLOWED_STATUSES.includes(rawStatus)) {
+    return NextResponse.json({ error: "الحالة المحددة غير صالحة" }, { status: 400 });
+  }
+  if (!rawStatus && editedTitle === undefined && editedDescription === undefined) {
+    return NextResponse.json({ error: "لا توجد حقول للتعديل" }, { status: 400 });
   }
 
   const foodRef = db.collection("food_items").doc(id);
@@ -79,15 +87,24 @@ export async function PATCH(request: Request) {
 
   const prevData = existingSnap.data() ?? {};
   const prevStatus = String(prevData.status ?? "");
-  const title = String(prevData.title ?? id);
+  const status = rawStatus || prevStatus;
+  const title = editedTitle && editedTitle.length >= 2 ? editedTitle : String(prevData.title ?? id);
   const binId = typeof prevData.binId === "string" ? prevData.binId : "";
   const donorUid =
     typeof prevData.donorUid === "string" ? prevData.donorUid.trim() : "";
 
-  await foodRef.update({
-    status,
+  const updates: Record<string, unknown> = {
     updatedAt: FieldValue.serverTimestamp(),
-  });
+  };
+  if (rawStatus) updates.status = status;
+  if (editedTitle !== undefined && editedTitle.length >= 2) {
+    updates.title = editedTitle;
+  }
+  if (editedDescription !== undefined) {
+    updates.description = editedDescription;
+  }
+
+  await foodRef.update(updates);
 
   const isRestored =
     (prevStatus === "deleted" || prevStatus === "reported") &&
@@ -263,6 +280,7 @@ export async function PATCH(request: Request) {
       : `تغيير حالة إعلان الطعام (${title}) إلى ${status}`,
   });
 
+  revalidateTag(ADMIN_CACHE_TAGS.bins);
   return NextResponse.json({ ok: true, restored: isRestored, apologySent, pushSent });
 }
 
@@ -404,5 +422,6 @@ export async function DELETE(request: Request) {
       : `نقل منشور مخالف إلى المحذوفات: ${title}${warningSent ? " (تم إرسال تحذير خطر للناشر)" : ""}`,
   });
 
+  revalidateTag(ADMIN_CACHE_TAGS.bins);
   return NextResponse.json({ ok: true, permanent, warningSent, pushSent });
 }

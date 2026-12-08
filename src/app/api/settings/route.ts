@@ -1,6 +1,8 @@
+import { revalidateTag } from "next/cache";
 import { NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { getAdminFirestore, verifyAdminRequest } from "@/lib/firebase/admin";
+import { ADMIN_CACHE_TAGS } from "@/lib/services/admin-data.service";
 import { logAdminAction } from "@/lib/services/audit-log.service";
 import {
   DEFAULT_FEATURE_ACCESS,
@@ -80,5 +82,6 @@ export async function PUT(request: Request) {
     summary: `تحديث إعدادات التطبيق العامة (وضع الصيانة: ${Boolean(body.maintenanceMode) ? "مفعّل" : "متوقف"})`,
   });
 
+  revalidateTag(ADMIN_CACHE_TAGS.settings);
   return NextResponse.json({ ok: true });
 }

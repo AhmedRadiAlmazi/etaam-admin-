@@ -20,8 +20,9 @@ export async function PATCH(request: Request) {
   const id = typeof body.id === "string" ? body.id.trim() : "";
   const status = typeof body.status === "string" ? body.status.trim() : "";
   const hideFoodItem = Boolean(body.hideFoodItem);
+  const notes = typeof body.notes === "string" ? body.notes.trim() : undefined;
 
-  if (!id || id.includes("/") || !["open", "reviewed", "resolved", "dismissed"].includes(status)) {
+  if (!id || id.includes("/") || (status && !["open", "reviewed", "resolved", "dismissed"].includes(status))) {
     return NextResponse.json(
       { error: "بيانات البلاغ غير صالحة" },
       { status: 400 }
@@ -35,11 +36,18 @@ export async function PATCH(request: Request) {
   }
 
   const batch = db.batch();
-  batch.update(reportRef, {
-    status,
-    resolvedBy: admin.uid,
-    resolvedAt: FieldValue.serverTimestamp(),
-  });
+  const reportUpdates: Record<string, unknown> = {
+    updatedAt: FieldValue.serverTimestamp(),
+  };
+  if (status) {
+    reportUpdates.status = status;
+    reportUpdates.resolvedBy = admin.uid;
+    reportUpdates.resolvedAt = FieldValue.serverTimestamp();
+  }
+  if (notes !== undefined) {
+    reportUpdates.notes = notes;
+  }
+  batch.update(reportRef, reportUpdates);
 
   const foodItemId = reportSnap.data()?.foodItemId as string | undefined;
   if (hideFoodItem && foodItemId && !foodItemId.includes("/")) {
@@ -60,6 +68,33 @@ export async function PATCH(request: Request) {
     resource: "report",
     resourceId: id,
     summary: `تحديث البلاغ (${id}) إلى ${status}${hideFoodItem ? " مع إخفاء الوجبة" : ""}`,
+  });
+  return NextResponse.json({ ok: true });
+}
+
+export async function DELETE(request: Request) {
+  const admin = await verifyAdminRequest(request.headers.get("authorization"));
+  if (!admin) {
+    return NextResponse.json({ error: "غير مصرح لك بهذه العملية" }, { status: 401 });
+  }
+  const db = getAdminFirestore();
+  if (!db) {
+    return NextResponse.json({ error: "Firebase Admin SDK غير مهيأ" }, { status: 503 });
+  }
+
+  const { searchParams } = new URL(request.url);
+  const id = searchParams.get("id")?.trim();
+  if (!id || id.includes("/")) {
+    return NextResponse.json({ error: "معرف البلاغ غير صالح" }, { status: 400 });
+  }
+
+  await db.collection("reports").doc(id).delete();
+  await logAdminAction({
+    admin,
+    action: "delete",
+    resource: "report",
+    resourceId: id,
+    summary: `حذف البلاغ (${id})`,
   });
   return NextResponse.json({ ok: true });
 }

@@ -125,8 +125,12 @@ export interface NotificationRecord {
     | "restoration_apology";
   title: string;
   body: string;
+  binId: string | null;
+  foodItemId: string | null;
+  recipientUid: string | null;
   targetGeohashPrefix: string | null;
   radiusKm: number;
+  isActive: boolean;
   createdAt: string;
 }
 

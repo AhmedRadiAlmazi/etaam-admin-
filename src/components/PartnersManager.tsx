@@ -14,9 +14,12 @@ import {
   Phone,
   Edit3,
   X,
+  Download,
 } from "lucide-react";
 import { adminFetch } from "@/lib/utils/admin-fetch";
+import { exportRowsToCsv } from "@/lib/utils/csv-export";
 import { useAdminFeedback } from "./AdminFeedbackProvider";
+import { SearchableSelect } from "./SearchableSelect";
 import {
   PARTNER_TYPE_LABELS_AR,
   type BinRecord,
@@ -47,6 +50,8 @@ export function PartnersManager({
   const [editing, setEditing] = useState<PartnerRecord | null>(null);
   const [query, setQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState<string>("all");
+  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "inactive">("all");
+  const [verifiedFilter, setVerifiedFilter] = useState<"all" | "verified" | "unverified">("all");
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -56,6 +61,10 @@ export function PartnersManager({
     const q = query.trim().toLowerCase();
     return partners.filter((p) => {
       if (typeFilter !== "all" && p.type !== typeFilter) return false;
+      if (statusFilter === "active" && !p.isActive) return false;
+      if (statusFilter === "inactive" && p.isActive) return false;
+      if (verifiedFilter === "verified" && !p.isVerified) return false;
+      if (verifiedFilter === "unverified" && p.isVerified) return false;
       if (!q) return true;
       return (
         p.name.toLowerCase().includes(q) ||
@@ -65,9 +74,28 @@ export function PartnersManager({
         p.binName.toLowerCase().includes(q)
       );
     });
-  }, [partners, query, typeFilter]);
+  }, [partners, query, typeFilter, statusFilter, verifiedFilter]);
 
   const verifiedCount = partners.filter((p) => p.isVerified && p.isActive).length;
+
+  function handleExportCsv() {
+    exportRowsToCsv(
+      "etaam-partners",
+      [
+        { header: "المعرف", value: (p) => p.id },
+        { header: "اسم الشريك", value: (p) => p.name },
+        { header: "النوع", value: (p) => PARTNER_TYPE_LABELS_AR[p.type] ?? p.type },
+        { header: "المدينة", value: (p) => p.city },
+        { header: "الحي", value: (p) => p.neighborhood },
+        { header: "الحاوية المرتبطة", value: (p) => p.binName },
+        { header: "جدول الإيداع اليومي", value: (p) => p.dailyScheduleAr },
+        { header: "الهاتف", value: (p) => p.phone },
+        { header: "موثّق", value: (p) => (p.isVerified ? "نعم" : "لا") },
+        { header: "الحالة", value: (p) => (p.isActive ? "نشط" : "متوقف") },
+      ],
+      filtered
+    );
+  }
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
@@ -227,17 +255,14 @@ export function PartnersManager({
 
           <div>
             <label className="block text-xs font-semibold mb-1.5">النوع</label>
-            <select
+            <SearchableSelect
               value={type}
-              onChange={(e) => setType(e.target.value as PartnerType)}
-              className="etaam-input"
-            >
-              {(Object.keys(PARTNER_TYPE_LABELS_AR) as PartnerType[]).map((k) => (
-                <option key={k} value={k}>
-                  {PARTNER_TYPE_LABELS_AR[k]}
-                </option>
-              ))}
-            </select>
+              onChange={(val) => setType(val as PartnerType)}
+              options={(Object.keys(PARTNER_TYPE_LABELS_AR) as PartnerType[]).map(
+                (k) => ({ value: k, label: PARTNER_TYPE_LABELS_AR[k] })
+              )}
+              ariaLabel="نوع الشريك"
+            />
           </div>
 
           <div>
@@ -276,18 +301,19 @@ export function PartnersManager({
             <label className="block text-xs font-semibold mb-1.5">
               الحاوية المرتبطة (اختياري)
             </label>
-            <select
+            <SearchableSelect
               value={binId}
-              onChange={(e) => setBinId(e.target.value)}
-              className="etaam-input"
-            >
-              <option value="">بدون ربط بحاوية محددة</option>
-              {bins.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.name} {b.neighborhood ? `— ${b.neighborhood}` : ""}
-                </option>
-              ))}
-            </select>
+              onChange={setBinId}
+              options={[
+                { value: "", label: "بدون ربط بحاوية محددة" },
+                ...bins.map((b) => ({
+                  value: b.id,
+                  label: `${b.name}${b.neighborhood ? ` — ${b.neighborhood}` : ""}`,
+                  keywords: `${b.name} ${b.city} ${b.neighborhood}`,
+                })),
+              ]}
+              ariaLabel="الحاوية المرتبطة"
+            />
           </div>
 
           <div>
@@ -339,8 +365,8 @@ export function PartnersManager({
 
       {/* Partners Directory */}
       <div className="etaam-card p-6 space-y-4">
-        <div className="flex flex-col sm:flex-row gap-3">
-          <div className="relative flex-1">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-center">
+          <div className="lg:col-span-4 relative">
             <Search className="h-4 w-4 text-etaam-ink-muted absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               value={query}
@@ -349,18 +375,58 @@ export function PartnersManager({
               className="etaam-input pr-10"
             />
           </div>
-          <select
-            value={typeFilter}
-            onChange={(e) => setTypeFilter(e.target.value)}
-            className="etaam-input sm:w-52"
-          >
-            <option value="all">جميع الأنواع</option>
-            {(Object.keys(PARTNER_TYPE_LABELS_AR) as PartnerType[]).map((k) => (
-              <option key={k} value={k}>
-                {PARTNER_TYPE_LABELS_AR[k]}
-              </option>
-            ))}
-          </select>
+          <div className="lg:col-span-2">
+            <SearchableSelect
+              value={typeFilter}
+              onChange={setTypeFilter}
+              options={[
+                { value: "all", label: "جميع الأنواع" },
+                ...(Object.keys(PARTNER_TYPE_LABELS_AR) as PartnerType[]).map(
+                  (k) => ({ value: k, label: PARTNER_TYPE_LABELS_AR[k] })
+                ),
+              ]}
+              ariaLabel="تصفية بنوع الشريك"
+            />
+          </div>
+          <div className="lg:col-span-2">
+            <SearchableSelect
+              value={statusFilter}
+              onChange={(val) =>
+                setStatusFilter(val as "all" | "active" | "inactive")
+              }
+              options={[
+                { value: "all", label: "كل الحالات" },
+                { value: "active", label: "نشط" },
+                { value: "inactive", label: "متوقف" },
+              ]}
+              ariaLabel="تصفية بحالة الشريك"
+            />
+          </div>
+          <div className="lg:col-span-2">
+            <SearchableSelect
+              value={verifiedFilter}
+              onChange={(val) =>
+                setVerifiedFilter(val as "all" | "verified" | "unverified")
+              }
+              options={[
+                { value: "all", label: "كل التوثيق" },
+                { value: "verified", label: "موثّق فقط" },
+                { value: "unverified", label: "غير موثّق" },
+              ]}
+              ariaLabel="تصفية بحالة التوثيق"
+            />
+          </div>
+          <div className="lg:col-span-2 flex justify-end">
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              disabled={filtered.length === 0}
+              className="etaam-btn-secondary w-full justify-center shrink-0"
+            >
+              <Download className="h-4 w-4" />
+              <span>CSV ({filtered.length})</span>
+            </button>
+          </div>
         </div>
 
         {filtered.length === 0 ? (
@@ -526,43 +592,37 @@ export function PartnersManager({
               </div>
               <div>
                 <label className="block text-xs font-semibold mb-1">النوع</label>
-                <select
+                <SearchableSelect
                   value={editing.type}
-                  onChange={(e) =>
+                  onChange={(val) =>
                     setEditing({
                       ...editing,
-                      type: e.target.value as PartnerType,
+                      type: val as PartnerType,
                     })
                   }
-                  className="etaam-input"
-                >
-                  {(Object.keys(PARTNER_TYPE_LABELS_AR) as PartnerType[]).map(
-                    (k) => (
-                      <option key={k} value={k}>
-                        {PARTNER_TYPE_LABELS_AR[k]}
-                      </option>
-                    )
+                  options={(Object.keys(PARTNER_TYPE_LABELS_AR) as PartnerType[]).map(
+                    (k) => ({ value: k, label: PARTNER_TYPE_LABELS_AR[k] })
                   )}
-                </select>
+                />
               </div>
               <div>
                 <label className="block text-xs font-semibold mb-1">
                   الحاوية المرتبطة
                 </label>
-                <select
+                <SearchableSelect
                   value={editing.binId ?? ""}
-                  onChange={(e) =>
-                    setEditing({ ...editing, binId: e.target.value || null })
+                  onChange={(val) =>
+                    setEditing({ ...editing, binId: val || null })
                   }
-                  className="etaam-input"
-                >
-                  <option value="">بدون ربط</option>
-                  {bins.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.name}
-                    </option>
-                  ))}
-                </select>
+                  options={[
+                    { value: "", label: "بدون ربط" },
+                    ...bins.map((b) => ({
+                      value: b.id,
+                      label: b.name,
+                      keywords: `${b.name} ${b.city} ${b.neighborhood}`,
+                    })),
+                  ]}
+                />
               </div>
               <div className="sm:col-span-2">
                 <label className="block text-xs font-semibold mb-1">

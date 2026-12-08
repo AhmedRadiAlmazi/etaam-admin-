@@ -1,4 +1,4 @@
-import { AdminShell } from "@/components/AdminShell";
+import { AdminPageFrame } from "@/components/AdminPageFrame";
 import { CategoriesManager } from "@/components/CategoriesManager";
 import { requireAdminSession } from "@/lib/firebase/session";
 import { listCategories } from "@/lib/services/admin-data.service";
@@ -10,11 +10,11 @@ export default async function CategoriesPage() {
   const categories = await listCategories();
 
   return (
-    <AdminShell
+    <AdminPageFrame
       title="إدارة تصنيفات الطعام وشروط السلامة"
       subtitle="أضف التصنيفات وحدد مدة الصلاحية ومتطلبات التبريد لكل تصنيف"
     >
       <CategoriesManager initialCategories={categories} />
-    </AdminShell>
+    </AdminPageFrame>
   );
 }

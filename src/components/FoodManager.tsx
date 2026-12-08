@@ -19,6 +19,8 @@ import {
   ShieldAlert,
   Search,
   RotateCcw,
+  Download,
+  Pencil,
 } from "lucide-react";
 import {
   FOOD_STATUS_LABELS_AR,
@@ -27,7 +29,9 @@ import {
   type FoodItemStatus,
 } from "@/types";
 import { adminFetch } from "@/lib/utils/admin-fetch";
+import { exportRowsToCsv } from "@/lib/utils/csv-export";
 import { useAdminFeedback } from "./AdminFeedbackProvider";
+import { SearchableSelect } from "./SearchableSelect";
 
 function formatShortDate(iso: string): string {
   if (!iso) return "—";
@@ -68,20 +72,63 @@ export function FoodManager({
   const router = useRouter();
   const { confirm, toast } = useAdminFeedback();
   const [filter, setFilter] = useState<string>("all");
+  const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedItem, setSelectedItem] = useState<FoodItemRecord | null>(null);
+  const [editingFields, setEditingFields] = useState(false);
+  const [editTitle, setEditTitle] = useState("");
+  const [editDescription, setEditDescription] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!selectedItem) return;
+    if (!selectedItem) {
+      setEditingFields(false);
+      return;
+    }
+    setEditTitle(selectedItem.title);
+    setEditDescription(selectedItem.description);
+    setEditingFields(false);
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") setSelectedItem(null);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [selectedItem]);
+
+  async function handleSaveTextEdit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!selectedItem) return;
+    setError(null);
+    setBusy(true);
+    try {
+      await adminFetch("/api/food", {
+        method: "PATCH",
+        body: JSON.stringify({
+          id: selectedItem.id,
+          title: editTitle,
+          description: editDescription,
+        }),
+      });
+      setSelectedItem((prev) =>
+        prev
+          ? {
+              ...prev,
+              title: editTitle.trim() || prev.title,
+              description: editDescription.trim(),
+            }
+          : null
+      );
+      setEditingFields(false);
+      toast.success("تم التعديل", "تم حفظ تعديلات الإعلان بنجاح.");
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "تعذر تعديل بيانات الإعلان");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   const deviceLookup = useMemo(() => {
     const byDeviceId = new Map<string, DeviceRecord>();
@@ -113,12 +160,23 @@ export function FoodManager({
     [initialItems]
   );
 
+  const categoryNames = useMemo(
+    () =>
+      Array.from(
+        new Set(initialItems.map((i) => i.categoryNameAr.trim()).filter(Boolean))
+      ).sort(),
+    [initialItems]
+  );
+
   const visible = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return initialItems.filter((item) => {
       if (filter === "all") {
         if (item.status === "deleted") return false;
       } else if (item.status !== filter) {
+        return false;
+      }
+      if (categoryFilter !== "all" && item.categoryNameAr.trim() !== categoryFilter) {
         return false;
       }
       if (!q) return true;
@@ -132,7 +190,27 @@ export function FoodManager({
         (dev?.donorDisplayName ?? "").toLowerCase().includes(q)
       );
     });
-  }, [initialItems, filter, searchQuery, deviceLookup]);
+  }, [initialItems, filter, categoryFilter, searchQuery, deviceLookup]);
+
+  function handleExportCsv() {
+    exportRowsToCsv(
+      "etaam-food-items",
+      [
+        { header: "المعرف", value: (i) => i.id },
+        { header: "العنوان", value: (i) => i.title },
+        { header: "التصنيف", value: (i) => i.categoryNameAr },
+        { header: "الحاوية", value: (i) => i.binName },
+        { header: "الحالة", value: (i) => FOOD_STATUS_LABELS_AR[i.status] ?? i.status },
+        { header: "الناشر", value: (i) => i.donorDisplayName || i.donorUid || i.donorDeviceId },
+        { header: "التبريد", value: (i) => (i.requiresCooling ? "يتطلب تبريد" : "عادي") },
+        { header: "التقييم", value: (i) => i.averageRating },
+        { header: "البلاغات", value: (i) => i.reportCount },
+        { header: "تاريخ النشر", value: (i) => i.publishedAt },
+        { header: "تاريخ الانتهاء", value: (i) => i.expiresAt },
+      ],
+      visible
+    );
+  }
 
   async function handleStatusChange(id: string, status: FoodItemStatus) {
     setError(null);
@@ -284,15 +362,40 @@ export function FoodManager({
           ))}
         </div>
 
-        <div className="relative w-full lg:w-72">
-          <Search className="h-4 w-4 text-etaam-ink-muted absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="بحث بالعنوان، الناشر، أو الحاوية..."
-            className="etaam-input pr-9 py-2 text-xs"
-          />
+        <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
+          <div className="w-full sm:w-44">
+            <SearchableSelect
+              size="sm"
+              value={categoryFilter}
+              onChange={setCategoryFilter}
+              options={[
+                { value: "all", label: "كل التصنيفات" },
+                ...categoryNames.map((cat) => ({ value: cat, label: cat })),
+              ]}
+              ariaLabel="تصفية بالتصنيف"
+            />
+          </div>
+
+          <div className="relative flex-1 sm:w-64">
+            <Search className="h-4 w-4 text-etaam-ink-muted absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="بحث بالعنوان، الناشر، أو الحاوية..."
+              className="etaam-input pr-9 py-2 text-xs"
+            />
+          </div>
+
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            disabled={visible.length === 0}
+            className="etaam-btn-secondary py-2 px-3 text-xs shrink-0"
+          >
+            <Download className="h-3.5 w-3.5" />
+            <span>تصدير CSV ({visible.length})</span>
+          </button>
         </div>
       </div>
 
@@ -388,25 +491,19 @@ export function FoodManager({
                       onClick={(e) => e.stopPropagation()}
                     >
                       <div className="flex items-center gap-2">
-                        <select
+                        <SearchableSelect
+                          size="sm"
                           disabled={busy}
                           value={item.status}
-                          onChange={(e) =>
-                            handleStatusChange(
-                              item.id,
-                              e.target.value as FoodItemStatus
-                            )
+                          onChange={(val) =>
+                            handleStatusChange(item.id, val as FoodItemStatus)
                           }
-                          className="rounded-lg border border-etaam-border bg-etaam-surface px-2.5 py-1.5 text-xs font-medium text-etaam-ink focus:outline-none focus:border-etaam-primary"
-                        >
-                          {Object.entries(FOOD_STATUS_LABELS_AR).map(
-                            ([val, label]) => (
-                              <option key={val} value={val}>
-                                {label}
-                              </option>
-                            )
+                          options={Object.entries(FOOD_STATUS_LABELS_AR).map(
+                            ([val, label]) => ({ value: val, label })
                           )}
-                        </select>
+                          className="w-36"
+                          ariaLabel="حالة الإعلان"
+                        />
                         <button
                           type="button"
                           onClick={() => setSelectedItem(item)}
@@ -517,16 +614,66 @@ export function FoodManager({
                       </div>
                     )}
 
-                    {selectedItem.description ? (
-                      <div className="rounded-xl bg-etaam-canvas/70 border border-etaam-border/70 p-3.5">
-                        <p className="text-[11px] font-bold text-etaam-ink-muted mb-1">
-                          وصف المنشور
+                    {editingFields ? (
+                      <form
+                        onSubmit={handleSaveTextEdit}
+                        className="rounded-xl bg-etaam-canvas/80 border border-etaam-primary/30 p-3.5 space-y-2.5"
+                      >
+                        <p className="text-xs font-bold text-etaam-primary">
+                          تعديل بيانات الإعلان
                         </p>
+                        <input
+                          required
+                          value={editTitle}
+                          onChange={(e) => setEditTitle(e.target.value)}
+                          placeholder="عنوان الوجبة"
+                          className="etaam-input py-2 text-xs"
+                        />
+                        <textarea
+                          rows={2}
+                          value={editDescription}
+                          onChange={(e) => setEditDescription(e.target.value)}
+                          placeholder="وصف الوجبة"
+                          className="etaam-input py-2 text-xs"
+                        />
+                        <div className="flex justify-end gap-2">
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => setEditingFields(false)}
+                            className="etaam-btn-secondary py-1.5 px-3 text-xs"
+                          >
+                            إلغاء
+                          </button>
+                          <button
+                            type="submit"
+                            disabled={busy}
+                            className="etaam-btn-primary py-1.5 px-3 text-xs"
+                          >
+                            حفظ
+                          </button>
+                        </div>
+                      </form>
+                    ) : (
+                      <div className="rounded-xl bg-etaam-canvas/70 border border-etaam-border/70 p-3.5">
+                        <div className="flex items-center justify-between gap-2 mb-1">
+                          <p className="text-[11px] font-bold text-etaam-ink-muted">
+                            وصف المنشور
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => setEditingFields(true)}
+                            className="inline-flex items-center gap-1 text-[11px] font-bold text-etaam-primary hover:underline"
+                          >
+                            <Pencil className="h-3 w-3" />
+                            <span>تعديل النص</span>
+                          </button>
+                        </div>
                         <p className="text-sm text-etaam-ink leading-relaxed">
-                          {selectedItem.description}
+                          {selectedItem.description || "لا يوجد وصف إضافي."}
                         </p>
                       </div>
-                    ) : null}
+                    )}
                   </div>
 
                   {/* Left Column: Metadata + Publisher & Device */}
@@ -688,25 +835,22 @@ export function FoodManager({
                     <span className="text-xs font-bold text-etaam-ink-muted">
                       تغيير الحالة:
                     </span>
-                    <select
+                    <SearchableSelect
+                      size="sm"
                       disabled={busy}
                       value={selectedItem.status}
-                      onChange={(e) =>
+                      onChange={(val) =>
                         handleStatusChange(
                           selectedItem.id,
-                          e.target.value as FoodItemStatus
+                          val as FoodItemStatus
                         )
                       }
-                      className="rounded-xl border border-etaam-border bg-etaam-surface px-3 py-2 text-xs font-semibold text-etaam-ink"
-                    >
-                      {Object.entries(FOOD_STATUS_LABELS_AR).map(
-                        ([val, label]) => (
-                          <option key={val} value={val}>
-                            {label}
-                          </option>
-                        )
+                      options={Object.entries(FOOD_STATUS_LABELS_AR).map(
+                        ([val, label]) => ({ value: val, label })
                       )}
-                    </select>
+                      className="w-40"
+                      ariaLabel="تغيير حالة الإعلان"
+                    />
                   </div>
 
                   <div className="flex items-center gap-2">

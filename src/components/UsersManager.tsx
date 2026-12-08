@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   ShieldCheck,
@@ -13,6 +13,10 @@ import {
   X,
   UtensilsCrossed,
   Loader2,
+  Search,
+  Download,
+  Pencil,
+  Trash2,
 } from "lucide-react";
 import {
   FOOD_STATUS_LABELS_AR,
@@ -21,6 +25,9 @@ import {
   type FoodItemRecord,
 } from "@/types";
 import { adminFetch } from "@/lib/utils/admin-fetch";
+import { exportRowsToCsv } from "@/lib/utils/csv-export";
+import { SearchableSelect } from "./SearchableSelect";
+import { useAdminFeedback } from "./AdminFeedbackProvider";
 
 function formatShortDate(iso: string): string {
   if (!iso) return "—";
@@ -42,10 +49,19 @@ export function UsersManager({
   initialDevices: DeviceRecord[];
 }) {
   const router = useRouter();
+  const { confirm, toast } = useAdminFeedback();
   const [tab, setTab] = useState<"devices" | "admins">("devices");
   const [accountFilter, setAccountFilter] = useState<
     "all" | "with_account" | "without_account"
   >("all");
+  const [platformFilter, setPlatformFilter] = useState<string>("all");
+  const [deviceSearch, setDeviceSearch] = useState("");
+  const [adminSearch, setAdminSearch] = useState("");
+  const [adminRoleFilter, setAdminRoleFilter] = useState<"all" | "super_admin" | "moderator">("all");
+  const [adminStatusFilter, setAdminStatusFilter] = useState<"all" | "active" | "inactive">("all");
+  const [editingAdmin, setEditingAdmin] = useState<AdminUserRecord | null>(null);
+  const [editAdminName, setEditAdminName] = useState("");
+  const [editAdminRole, setEditAdminRole] = useState<"moderator" | "super_admin">("moderator");
   const [email, setEmail] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [role, setRole] = useState<"moderator" | "super_admin">("moderator");
@@ -79,11 +95,69 @@ export function UsersManager({
   const withAccountCount = initialDevices.filter((d) => d.hasAccount).length;
   const withoutAccountCount = initialDevices.length - withAccountCount;
 
-  const visibleDevices = initialDevices.filter((d) => {
-    if (accountFilter === "with_account") return d.hasAccount;
-    if (accountFilter === "without_account") return !d.hasAccount;
-    return true;
-  });
+  const visibleDevices = useMemo(() => {
+    const q = deviceSearch.trim().toLowerCase();
+    return initialDevices.filter((d) => {
+      if (accountFilter === "with_account" && !d.hasAccount) return false;
+      if (accountFilter === "without_account" && d.hasAccount) return false;
+      if (platformFilter !== "all" && d.platform.toLowerCase() !== platformFilter) return false;
+      if (!q) return true;
+      return (
+        d.donorDisplayName.toLowerCase().includes(q) ||
+        d.email.toLowerCase().includes(q) ||
+        d.deviceId.toLowerCase().includes(q) ||
+        d.deviceModel.toLowerCase().includes(q) ||
+        d.platform.toLowerCase().includes(q)
+      );
+    });
+  }, [initialDevices, accountFilter, platformFilter, deviceSearch]);
+
+  const filteredAdmins = useMemo(() => {
+    const q = adminSearch.trim().toLowerCase();
+    return initialAdmins.filter((a) => {
+      if (adminRoleFilter !== "all" && a.role !== adminRoleFilter) return false;
+      if (adminStatusFilter === "active" && !a.isActive) return false;
+      if (adminStatusFilter === "inactive" && a.isActive) return false;
+      if (!q) return true;
+      return (
+        a.displayName.toLowerCase().includes(q) ||
+        a.email.toLowerCase().includes(q) ||
+        a.uid.toLowerCase().includes(q)
+      );
+    });
+  }, [initialAdmins, adminSearch, adminRoleFilter, adminStatusFilter]);
+
+  function handleExportCsv() {
+    if (tab === "devices") {
+      exportRowsToCsv(
+        "etaam-devices",
+        [
+          { header: "الاسم", value: (d) => d.donorDisplayName || "مستخدم بدون اسم" },
+          { header: "البريد", value: (d) => d.email },
+          { header: "معرف الجهاز", value: (d) => d.deviceId },
+          { header: "النظام", value: (d) => d.platform },
+          { header: "الموديل", value: (d) => d.deviceModel },
+          { header: "لديه حساب", value: (d) => (d.hasAccount ? "نعم" : "لا") },
+          { header: "المنشورات", value: (d) => d.publishedCount },
+          { header: "المستلمة", value: (d) => d.claimedCount },
+          { header: "آخر نشاط", value: (d) => d.lastActiveAt },
+        ],
+        visibleDevices
+      );
+    } else {
+      exportRowsToCsv(
+        "etaam-admins",
+        [
+          { header: "UID", value: (a) => a.uid },
+          { header: "الاسم", value: (a) => a.displayName },
+          { header: "البريد", value: (a) => a.email },
+          { header: "الصلاحية", value: (a) => a.role },
+          { header: "الحالة", value: (a) => (a.isActive ? "مفعّل" : "موقوف") },
+        ],
+        filteredAdmins
+      );
+    }
+  }
 
   async function handleAddAdmin(e: React.FormEvent) {
     e.preventDefault();
@@ -115,9 +189,62 @@ export function UsersManager({
         method: "PATCH",
         body: JSON.stringify({ uid, isActive }),
       });
+      toast.success(
+        isActive ? "تم التفعيل" : "تم التعطيل",
+        isActive ? "تم تفعيل حساب المشرف." : "تم تعطيل حساب المشرف وإبطال جلساته فوراً."
+      );
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "تعذر تحديث الحساب");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleSaveAdminEdit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editingAdmin) return;
+    setError(null);
+    setBusy(true);
+    try {
+      await adminFetch("/api/users", {
+        method: "PATCH",
+        body: JSON.stringify({
+          uid: editingAdmin.uid,
+          displayName: editAdminName,
+          role: editAdminRole,
+        }),
+      });
+      setEditingAdmin(null);
+      toast.success("تم التعديل", "تم تحديث بيانات وصلاحية المشرف بنجاح.");
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "تعذر تعديل بيانات المشرف");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDeleteAdmin(admin: AdminUserRecord) {
+    const ok = await confirm({
+      title: `حذف صلاحية المشرف «${admin.displayName || admin.email}»؟`,
+      description:
+        "سيتم إزالة هذا الحساب من طاقم الإدارة وإبطال جميع جلساته فوراً.",
+      confirmLabel: "نعم، حذف المشرف",
+      cancelLabel: "إلغاء",
+      tone: "danger",
+    });
+    if (!ok) return;
+    setError(null);
+    setBusy(true);
+    try {
+      await adminFetch(`/api/users?uid=${encodeURIComponent(admin.uid)}`, {
+        method: "DELETE",
+      });
+      toast.success("تم الحذف", "تم حذف المشرف وإبطال جلساته فوراً.");
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "تعذر حذف المشرف");
     } finally {
       setBusy(false);
     }
@@ -151,6 +278,15 @@ export function UsersManager({
         >
           <ShieldCheck className="h-4 w-4" />
           <span>حسابات الإدارة ({initialAdmins.length})</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={handleExportCsv}
+          className="etaam-btn-secondary mr-auto"
+        >
+          <Download className="h-4 w-4" />
+          <span>تصدير CSV</span>
         </button>
       </div>
 
@@ -191,33 +327,62 @@ export function UsersManager({
             </div>
           </div>
 
-          {/* Account Filter */}
-          <div className="flex flex-wrap gap-2">
-            {[
-              { key: "all", label: `الكل (${initialDevices.length})` },
-              {
-                key: "without_account",
-                label: `بدون حساب (${withoutAccountCount})`,
-              },
-              { key: "with_account", label: `بحساب (${withAccountCount})` },
-            ].map((item) => (
-              <button
-                key={item.key}
-                type="button"
-                onClick={() =>
-                  setAccountFilter(
-                    item.key as "all" | "with_account" | "without_account"
-                  )
-                }
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition-all ${
-                  accountFilter === item.key
-                    ? "bg-etaam-light text-etaam-primary border-etaam-primary/30"
-                    : "bg-etaam-surface text-etaam-ink-muted border-etaam-border hover:bg-etaam-soft"
-                }`}
-              >
-                {item.label}
-              </button>
-            ))}
+          {/* Account Filter + Search */}
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div className="flex flex-wrap gap-2">
+              {[
+                { key: "all", label: `الكل (${initialDevices.length})` },
+                {
+                  key: "without_account",
+                  label: `بدون حساب (${withoutAccountCount})`,
+                },
+                { key: "with_account", label: `بحساب (${withAccountCount})` },
+              ].map((item) => (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() =>
+                    setAccountFilter(
+                      item.key as "all" | "with_account" | "without_account"
+                    )
+                  }
+                  className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition-all ${
+                    accountFilter === item.key
+                      ? "bg-etaam-light text-etaam-primary border-etaam-primary/30"
+                      : "bg-etaam-surface text-etaam-ink-muted border-etaam-border hover:bg-etaam-soft"
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+              <div className="w-full sm:w-40">
+                <SearchableSelect
+                  size="sm"
+                  value={platformFilter}
+                  onChange={setPlatformFilter}
+                  options={[
+                    { value: "all", label: "كل الأنظمة" },
+                    { value: "android", label: "Android" },
+                    { value: "ios", label: "iOS" },
+                    { value: "web", label: "Web" },
+                    { value: "other", label: "أخرى" },
+                  ]}
+                  ariaLabel="تصفية بنظام التشغيل"
+                />
+              </div>
+              <div className="relative flex-1 sm:w-64">
+                <Search className="h-4 w-4 text-etaam-ink-muted absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={deviceSearch}
+                  onChange={(e) => setDeviceSearch(e.target.value)}
+                  placeholder="بحث بالاسم، البريد، أو معرف الجهاز..."
+                  className="etaam-input pr-9 py-2 text-xs"
+                />
+              </div>
+            </div>
           </div>
 
           <div className="etaam-card overflow-x-auto">
@@ -442,16 +607,15 @@ export function UsersManager({
               placeholder="الاسم الظاهر"
               className="etaam-input"
             />
-            <select
+            <SearchableSelect
               value={role}
-              onChange={(e) =>
-                setRole(e.target.value as "moderator" | "super_admin")
-              }
-              className="etaam-input"
-            >
-              <option value="moderator">مشرف (Moderator)</option>
-              <option value="super_admin">مدير عام (Super Admin)</option>
-            </select>
+              onChange={(val) => setRole(val as "moderator" | "super_admin")}
+              options={[
+                { value: "moderator", label: "مشرف (Moderator)" },
+                { value: "super_admin", label: "مدير عام (Super Admin)" },
+              ]}
+              ariaLabel="صلاحية المشرف"
+            />
 
             <div className="md:col-span-3 flex justify-end gap-2">
               <button
@@ -469,10 +633,56 @@ export function UsersManager({
           </form>
           )}
 
+          {/* Admins Filter Bar */}
+          <div className="etaam-card p-4 grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
+            <div className="sm:col-span-6 relative">
+              <Search className="h-4 w-4 text-etaam-ink-muted absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={adminSearch}
+                onChange={(e) => setAdminSearch(e.target.value)}
+                placeholder="بحث باسم المشرف أو البريد الإلكتروني..."
+                className="etaam-input pr-10"
+              />
+            </div>
+            <div className="sm:col-span-3">
+              <SearchableSelect
+                value={adminRoleFilter}
+                onChange={(val) =>
+                  setAdminRoleFilter(val as "all" | "super_admin" | "moderator")
+                }
+                options={[
+                  { value: "all", label: "كل الصلاحيات" },
+                  { value: "super_admin", label: "مدير عام" },
+                  { value: "moderator", label: "مشرف" },
+                ]}
+                ariaLabel="تصفية بصلاحية المشرف"
+              />
+            </div>
+            <div className="sm:col-span-3">
+              <SearchableSelect
+                value={adminStatusFilter}
+                onChange={(val) =>
+                  setAdminStatusFilter(val as "all" | "active" | "inactive")
+                }
+                options={[
+                  { value: "all", label: "كل الحالات" },
+                  { value: "active", label: "نشط فقط" },
+                  { value: "inactive", label: "معطّل فقط" },
+                ]}
+                ariaLabel="تصفية بحالة المشرف"
+              />
+            </div>
+          </div>
+
           <div className="etaam-card overflow-x-auto">
-            {initialAdmins.length === 0 ? (
+            {filteredAdmins.length === 0 ? (
               <div className="p-10 text-center text-sm text-etaam-ink-muted">
-                لا يوجد مديرون مسجلون في <code>admin_users</code> بعد.
+                {initialAdmins.length === 0 ? (
+                  <>لا يوجد مديرون مسجلون في <code>admin_users</code> بعد.</>
+                ) : (
+                  "لا يوجد مشرفون مطابقون للفلاتر المحددة."
+                )}
               </div>
             ) : (
               <table className="w-full text-sm text-right">
@@ -481,11 +691,12 @@ export function UsersManager({
                     <th className="py-3.5 px-5">الاسم</th>
                     <th className="py-3.5 px-4">البريد</th>
                     <th className="py-3.5 px-4">الصلاحية</th>
-                    <th className="py-3.5 px-5">الحالة</th>
+                    <th className="py-3.5 px-4">الحالة</th>
+                    <th className="py-3.5 px-5">إجراءات</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-etaam-border/60">
-                  {initialAdmins.map((admin) => (
+                  {filteredAdmins.map((admin) => (
                     <tr
                       key={admin.uid}
                       className="hover:bg-etaam-canvas/50 transition-colors"
@@ -502,7 +713,7 @@ export function UsersManager({
                           {admin.role === "super_admin" ? "مدير عام" : "مشرف"}
                         </span>
                       </td>
-                      <td className="py-3.5 px-5">
+                      <td className="py-3.5 px-4">
                         <button
                           type="button"
                           disabled={busy}
@@ -513,8 +724,34 @@ export function UsersManager({
                               : "bg-etaam-danger-light text-etaam-danger"
                           }`}
                         >
-                          {admin.isActive ? "نشط" : "معطّل"}
+                          {admin.isActive ? "نشط (إيقاف)" : "معطّل (تفعيل)"}
                         </button>
+                      </td>
+                      <td className="py-3.5 px-5">
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => {
+                              setEditingAdmin(admin);
+                              setEditAdminName(admin.displayName);
+                              setEditAdminRole(admin.role);
+                            }}
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-etaam-ink bg-etaam-soft hover:bg-etaam-primary/10 hover:text-etaam-primary px-2.5 py-1.5 rounded-lg transition-colors"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                            <span>تعديل</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => handleDeleteAdmin(admin)}
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-etaam-danger hover:bg-etaam-danger-light px-2.5 py-1.5 rounded-lg transition-colors"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            <span>حذف</span>
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -522,6 +759,68 @@ export function UsersManager({
               </table>
             )}
           </div>
+
+          {editingAdmin ? (
+            <div
+              className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4"
+              onClick={() => !busy && setEditingAdmin(null)}
+            >
+              <form
+                onSubmit={handleSaveAdminEdit}
+                onClick={(e) => e.stopPropagation()}
+                className="etaam-card w-full max-w-md p-6 space-y-4 shadow-2xl"
+              >
+                <div className="flex items-center justify-between">
+                  <h3 className="font-bold text-base text-etaam-ink">
+                    تعديل بيانات المشرف
+                  </h3>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => setEditingAdmin(null)}
+                    className="p-1.5 rounded-lg text-etaam-ink-muted hover:bg-etaam-soft"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1.5">الاسم الظاهر *</label>
+                  <input
+                    required
+                    value={editAdminName}
+                    onChange={(e) => setEditAdminName(e.target.value)}
+                    className="etaam-input"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1.5">الصلاحية</label>
+                  <SearchableSelect
+                    value={editAdminRole}
+                    onChange={(val) =>
+                      setEditAdminRole(val as "moderator" | "super_admin")
+                    }
+                    options={[
+                      { value: "moderator", label: "مشرف (Moderator)" },
+                      { value: "super_admin", label: "مدير عام (Super Admin)" },
+                    ]}
+                  />
+                </div>
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => setEditingAdmin(null)}
+                    className="etaam-btn-secondary"
+                  >
+                    إلغاء
+                  </button>
+                  <button type="submit" disabled={busy} className="etaam-btn-primary">
+                    حفظ التعديلات
+                  </button>
+                </div>
+              </form>
+            </div>
+          ) : null}
         </div>
       )}
     </div>

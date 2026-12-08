@@ -1,13 +1,27 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { MapPin, Snowflake, Trash2, Plus, CheckCircle2, Pencil, X, QrCode } from "lucide-react";
+import { MapPin, Snowflake, Trash2, Plus, CheckCircle2, Pencil, X, QrCode, Search, Download } from "lucide-react";
 import type { BinRecord, BinStatus } from "@/types";
 import { adminFetch } from "@/lib/utils/admin-fetch";
-import { BinsMapPicker } from "./BinsMapPicker";
+import { exportRowsToCsv } from "@/lib/utils/csv-export";
 import { BinQrStickerModal } from "./BinQrStickerModal";
 import { useAdminFeedback } from "./AdminFeedbackProvider";
+import { SearchableSelect } from "./SearchableSelect";
+
+const BinsMapPicker = dynamic(
+  () => import("./BinsMapPicker").then((mod) => mod.BinsMapPicker),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="h-[380px] w-full rounded-2xl bg-etaam-soft/70 animate-pulse flex items-center justify-center text-xs font-semibold text-etaam-ink-muted">
+        جاري تحميل خريطة الحاويات...
+      </div>
+    ),
+  }
+);
 
 export function BinsManager({ initialBins }: { initialBins: BinRecord[] }) {
   const router = useRouter();
@@ -26,6 +40,55 @@ export function BinsManager({ initialBins }: { initialBins: BinRecord[] }) {
   const [error, setError] = useState<string | null>(null);
   const [editingBin, setEditingBin] = useState<BinRecord | null>(null);
   const [qrBin, setQrBin] = useState<BinRecord | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | BinStatus>("all");
+  const [coolingFilter, setCoolingFilter] = useState<"all" | "cooled" | "standard">("all");
+  const [cityFilter, setCityFilter] = useState("all");
+
+  const cities = useMemo(
+    () =>
+      Array.from(
+        new Set(initialBins.map((b) => b.city.trim()).filter(Boolean))
+      ).sort(),
+    [initialBins]
+  );
+
+  const filteredBins = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return initialBins.filter((bin) => {
+      if (statusFilter !== "all" && bin.status !== statusFilter) return false;
+      if (coolingFilter === "cooled" && !bin.hasCooling) return false;
+      if (coolingFilter === "standard" && bin.hasCooling) return false;
+      if (cityFilter !== "all" && bin.city.trim() !== cityFilter) return false;
+      if (!q) return true;
+      return (
+        bin.name.toLowerCase().includes(q) ||
+        bin.city.toLowerCase().includes(q) ||
+        bin.neighborhood.toLowerCase().includes(q) ||
+        bin.address.toLowerCase().includes(q)
+      );
+    });
+  }, [initialBins, searchQuery, statusFilter, coolingFilter, cityFilter]);
+
+  function handleExportCsv() {
+    exportRowsToCsv(
+      "etaam-bins",
+      [
+        { header: "المعرف", value: (b) => b.id },
+        { header: "اسم الحاوية", value: (b) => b.name },
+        { header: "المدينة", value: (b) => b.city },
+        { header: "الحي", value: (b) => b.neighborhood },
+        { header: "العنوان", value: (b) => b.address },
+        { header: "التبريد", value: (b) => (b.hasCooling ? "مبردة" : "عادية") },
+        { header: "الحالة", value: (b) => b.status },
+        { header: "الوجبات المتاحة", value: (b) => b.availableFoodCount },
+        { header: "خط العرض", value: (b) => b.latitude },
+        { header: "خط الطول", value: (b) => b.longitude },
+        { header: "Geohash", value: (b) => b.geohash },
+      ],
+      filteredBins
+    );
+  }
 
   const parsedLat = latitude.trim() ? Number(latitude) : null;
   const parsedLng = longitude.trim() ? Number(longitude) : null;
@@ -311,18 +374,85 @@ export function BinsManager({ initialBins }: { initialBins: BinRecord[] }) {
 
       {/* Live Bins Table */}
       <div className="etaam-card overflow-hidden">
-        <div className="px-6 py-4 border-b border-etaam-border/70 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <MapPin className="h-4 w-4 text-etaam-primary" />
-            <h3 className="font-bold text-sm text-etaam-ink">
-              قائمة الحاويات المسجلة ({initialBins.length})
-            </h3>
+        <div className="px-6 py-4 border-b border-etaam-border/70 flex flex-col gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <MapPin className="h-4 w-4 text-etaam-primary" />
+              <h3 className="font-bold text-sm text-etaam-ink">
+                قائمة الحاويات المسجلة ({filteredBins.length} من {initialBins.length})
+              </h3>
+            </div>
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              disabled={filteredBins.length === 0}
+              className="etaam-btn-secondary py-1.5 px-3 text-xs"
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span>تصدير CSV ({filteredBins.length})</span>
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5">
+            <div className="lg:col-span-5 relative">
+              <Search className="h-4 w-4 text-etaam-ink-muted absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="بحث باسم الحاوية، المدينة، الحي، أو العنوان..."
+                className="etaam-input pr-9 py-2 text-xs"
+              />
+            </div>
+            <div className="lg:col-span-2">
+              <SearchableSelect
+                size="sm"
+                value={statusFilter}
+                onChange={(val) => setStatusFilter(val as "all" | BinStatus)}
+                options={[
+                  { value: "all", label: "كل الحالات" },
+                  { value: "active", label: "نشطة" },
+                  { value: "maintenance", label: "صيانة" },
+                  { value: "inactive", label: "معطلة" },
+                ]}
+                ariaLabel="تصفية بحالة الحاوية"
+              />
+            </div>
+            <div className="lg:col-span-2">
+              <SearchableSelect
+                size="sm"
+                value={coolingFilter}
+                onChange={(val) =>
+                  setCoolingFilter(val as "all" | "cooled" | "standard")
+                }
+                options={[
+                  { value: "all", label: "كل الأنواع" },
+                  { value: "cooled", label: "مبردة" },
+                  { value: "standard", label: "عادية" },
+                ]}
+                ariaLabel="تصفية بنوع التبريد"
+              />
+            </div>
+            <div className="lg:col-span-3">
+              <SearchableSelect
+                size="sm"
+                value={cityFilter}
+                onChange={setCityFilter}
+                options={[
+                  { value: "all", label: "كل المدن" },
+                  ...cities.map((c) => ({ value: c, label: c })),
+                ]}
+                ariaLabel="تصفية بالمدينة"
+              />
+            </div>
           </div>
         </div>
 
-        {initialBins.length === 0 ? (
+        {filteredBins.length === 0 ? (
           <div className="p-12 text-center text-sm text-etaam-ink-muted">
-            لا توجد حاويات مسجلة في Firestore بعد. أضف أول حاوية من الخريطة أعلاه.
+            {initialBins.length === 0
+              ? "لا توجد حاويات مسجلة في Firestore بعد. أضف أول حاوية من الخريطة أعلاه."
+              : "لا توجد حاويات مطابقة للفلاتر المحددة."}
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -339,7 +469,7 @@ export function BinsManager({ initialBins }: { initialBins: BinRecord[] }) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-etaam-border/60">
-                {initialBins.map((bin) => (
+                {filteredBins.map((bin) => (
                   <tr
                     key={bin.id}
                     className="hover:bg-etaam-canvas/50 transition-colors"
@@ -380,18 +510,21 @@ export function BinsManager({ initialBins }: { initialBins: BinRecord[] }) {
                       {bin.availableFoodCount}
                     </td>
                     <td className="py-3.5 px-4">
-                      <select
+                      <SearchableSelect
+                        size="sm"
                         disabled={busy}
                         value={bin.status}
-                        onChange={(e) =>
-                          handleUpdateBin(bin.id, { status: e.target.value })
+                        onChange={(val) =>
+                          handleUpdateBin(bin.id, { status: val })
                         }
-                        className="rounded-lg border border-etaam-border bg-etaam-surface px-2.5 py-1 text-xs font-medium text-etaam-ink focus:outline-none focus:border-etaam-primary"
-                      >
-                        <option value="active">نشطة</option>
-                        <option value="maintenance">صيانة</option>
-                        <option value="inactive">متوقفة</option>
-                      </select>
+                        options={[
+                          { value: "active", label: "نشطة" },
+                          { value: "maintenance", label: "صيانة" },
+                          { value: "inactive", label: "متوقفة" },
+                        ]}
+                        className="w-28"
+                        ariaLabel="حالة الحاوية"
+                      />
                     </td>
                     <td className="py-3.5 px-5">
                       <div className="flex items-center gap-2">
@@ -570,20 +703,21 @@ export function BinsManager({ initialBins }: { initialBins: BinRecord[] }) {
               </div>
               <div>
                 <label className="block text-xs font-semibold mb-1">الحالة</label>
-                <select
+                <SearchableSelect
                   value={editingBin.status}
-                  onChange={(e) =>
+                  onChange={(val) =>
                     setEditingBin({
                       ...editingBin,
-                      status: e.target.value as BinStatus,
+                      status: val as BinStatus,
                     })
                   }
-                  className="etaam-input"
-                >
-                  <option value="active">نشطة</option>
-                  <option value="maintenance">صيانة</option>
-                  <option value="inactive">متوقفة</option>
-                </select>
+                  options={[
+                    { value: "active", label: "نشطة" },
+                    { value: "maintenance", label: "صيانة" },
+                    { value: "inactive", label: "متوقفة" },
+                  ]}
+                  ariaLabel="حالة الحاوية"
+                />
               </div>
               <div className="flex items-end pb-2">
                 <label className="inline-flex items-center gap-2 text-sm cursor-pointer">

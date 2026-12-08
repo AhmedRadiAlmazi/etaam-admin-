@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Heart,
@@ -9,6 +9,7 @@ import {
   Sparkles,
   ShieldAlert,
   CheckCircle2,
+  Search,
 } from "lucide-react";
 import { adminFetch } from "@/lib/utils/admin-fetch";
 import {
@@ -18,6 +19,7 @@ import {
   type HeartfeltMessagesMap,
 } from "@/types";
 import { useAdminFeedback } from "./AdminFeedbackProvider";
+import { SearchableSelect } from "./SearchableSelect";
 
 export function HeartfeltMessagesEditor({
   initialMessages,
@@ -28,8 +30,26 @@ export function HeartfeltMessagesEditor({
   const { confirm, toast } = useAdminFeedback();
   const [messages, setMessages] = useState<HeartfeltMessagesMap>(initialMessages);
   const [saving, setSaving] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | "enabled" | "disabled">("all");
 
   const keys = Object.keys(DEFAULT_HEARTFELT_MESSAGES) as HeartfeltMessageKey[];
+  const filteredKeys = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return keys.filter((key) => {
+      const item = messages[key];
+      const meta = HEARTFELT_MESSAGE_META_AR[key];
+      if (statusFilter === "enabled" && !item.enabled) return false;
+      if (statusFilter === "disabled" && item.enabled) return false;
+      if (!q) return true;
+      return (
+        meta.label.toLowerCase().includes(q) ||
+        meta.triggerHint.toLowerCase().includes(q) ||
+        item.title.toLowerCase().includes(q) ||
+        item.body.toLowerCase().includes(q)
+      );
+    });
+  }, [keys, messages, searchQuery, statusFilter]);
 
   function updateField(
     key: HeartfeltMessageKey,
@@ -119,8 +139,35 @@ export function HeartfeltMessagesEditor({
         </div>
       </div>
 
+      <div className="etaam-card p-4 grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
+        <div className="sm:col-span-8 relative">
+          <Search className="h-4 w-4 text-etaam-ink-muted absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="بحث باسم الرسالة، الحدث، العنوان، أو النص..."
+            className="etaam-input pr-10"
+          />
+        </div>
+        <div className="sm:col-span-4">
+          <SearchableSelect
+            value={statusFilter}
+            onChange={(val) =>
+              setStatusFilter(val as "all" | "enabled" | "disabled")
+            }
+            options={[
+              { value: "all", label: `كل الرسائل (${keys.length})` },
+              { value: "enabled", label: "مفعّلة فقط" },
+              { value: "disabled", label: "موقوفة فقط" },
+            ]}
+            ariaLabel="تصفية بحالة الرسالة"
+          />
+        </div>
+      </div>
+
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {keys.map((key) => {
+        {filteredKeys.map((key) => {
           const meta = HEARTFELT_MESSAGE_META_AR[key];
           const item = messages[key];
           const previewAccent =

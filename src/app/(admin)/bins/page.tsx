@@ -1,4 +1,4 @@
-import { AdminShell } from "@/components/AdminShell";
+import { AdminPageFrame } from "@/components/AdminPageFrame";
 import { BinsManager } from "@/components/BinsManager";
 import { requireAdminSession } from "@/lib/firebase/session";
 import { listBins } from "@/lib/services/admin-data.service";
@@ -10,11 +10,11 @@ export default async function BinsPage() {
   const bins = await listBins();
 
   return (
-    <AdminShell
+    <AdminPageFrame
       title="إدارة الحاويات ومواقعها الجغرافية"
       subtitle="أضف وعدّل مواقع الحاويات مباشرة عبر خريطة OpenStreetMap"
     >
       <BinsManager initialBins={bins} />
-    </AdminShell>
+    </AdminPageFrame>
   );
 }

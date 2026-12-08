@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import {
   FileSpreadsheet,
   FileText,
@@ -9,6 +10,7 @@ import {
   Printer,
   Sparkles,
   TrendingUp,
+  Search,
 } from "lucide-react";
 import type {
   BinRecord,
@@ -16,10 +18,20 @@ import type {
   NeighborhoodHeatMetric,
   PartnerRecord,
 } from "@/types";
-import {
-  NeighborhoodHeatmap,
-  type HeatmapMode,
-} from "./NeighborhoodHeatmap";
+import type { HeatmapMode } from "./NeighborhoodHeatmap";
+import { SearchableSelect } from "./SearchableSelect";
+
+const NeighborhoodHeatmap = dynamic(
+  () => import("./NeighborhoodHeatmap").then((mod) => mod.NeighborhoodHeatmap),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="h-[380px] w-full rounded-2xl bg-etaam-soft/70 animate-pulse flex items-center justify-center text-xs font-semibold text-etaam-ink-muted">
+        جاري تحميل الخريطة الحرارية...
+      </div>
+    ),
+  }
+);
 
 function escapeHtml(text: string): string {
   return text
@@ -59,6 +71,7 @@ export function ImpactAnalyticsView({
 }) {
   const [selectedMonth, setSelectedMonth] = useState<string>("all");
   const [heatMode, setHeatMode] = useState<HeatmapMode>("demand");
+  const [neighborhoodSearch, setNeighborhoodSearch] = useState("");
 
   const availableMonths = useMemo(() => {
     const set = new Set<string>();
@@ -429,18 +442,30 @@ export function ImpactAnalyticsView({
       <div className="etaam-card p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
         <div className="flex flex-wrap items-center gap-3">
           <label className="text-xs font-bold text-etaam-ink">فترة التقرير:</label>
-          <select
-            value={selectedMonth}
-            onChange={(e) => setSelectedMonth(e.target.value)}
-            className="etaam-input w-56"
-          >
-            <option value="all">جميع الأشهر (إجمالي)</option>
-            {availableMonths.map((ym) => (
-              <option key={ym} value={ym}>
-                {formatMonthLabelAr(ym)}
-              </option>
-            ))}
-          </select>
+          <div className="w-56">
+            <SearchableSelect
+              value={selectedMonth}
+              onChange={setSelectedMonth}
+              options={[
+                { value: "all", label: "جميع الأشهر (إجمالي)" },
+                ...availableMonths.map((ym) => ({
+                  value: ym,
+                  label: formatMonthLabelAr(ym),
+                })),
+              ]}
+              ariaLabel="فترة التقرير"
+            />
+          </div>
+          <div className="relative w-full sm:w-56">
+            <Search className="h-4 w-4 text-etaam-ink-muted absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={neighborhoodSearch}
+              onChange={(e) => setNeighborhoodSearch(e.target.value)}
+              placeholder="فلترة حسب الحي أو المدينة..."
+              className="etaam-input pr-9 py-2 text-xs"
+            />
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -593,7 +618,16 @@ export function ImpactAnalyticsView({
                 </tr>
               </thead>
               <tbody className="divide-y divide-etaam-border/60">
-                {neighborhoodMetrics.map((m) => (
+                {neighborhoodMetrics
+                  .filter((m) => {
+                    const q = neighborhoodSearch.trim().toLowerCase();
+                    if (!q) return true;
+                    return (
+                      m.neighborhood.toLowerCase().includes(q) ||
+                      m.city.toLowerCase().includes(q)
+                    );
+                  })
+                  .map((m) => (
                   <tr key={m.key}>
                     <td className="py-2.5 px-3 font-bold text-etaam-ink">
                       {m.neighborhood}

@@ -1,4 +1,4 @@
-import { AdminShell } from "@/components/AdminShell";
+import { AdminPageFrame } from "@/components/AdminPageFrame";
 import { AuditLogViewer } from "@/components/AuditLogViewer";
 import { requireAdminSession } from "@/lib/firebase/session";
 import { listAuditLogs } from "@/lib/services/admin-data.service";
@@ -10,11 +10,11 @@ export default async function AuditPage() {
   const logs = await listAuditLogs(200);
 
   return (
-    <AdminShell
+    <AdminPageFrame
       title="سجل تدقيق المشرفين (Audit Log)"
       subtitle="متابعة شفافة لجميع إجراءات تعديل الحاويات، الوجبات، البلاغات، الشركاء، والإعدادات مع هوية المشرف والوقت الدقيق"
     >
       <AuditLogViewer logs={logs} />
-    </AdminShell>
+    </AdminPageFrame>
   );
 }
