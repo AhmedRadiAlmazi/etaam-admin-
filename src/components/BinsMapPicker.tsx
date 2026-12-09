@@ -112,19 +112,53 @@ export function BinsMapPicker({
           popupEl.appendChild(document.createElement("br"));
         }
 
+        const foodCount = Number(bin.availableFoodCount ?? 0);
+        const hasFood = foodCount > 0;
+
         popupEl.appendChild(
           document.createTextNode(
-            bin.hasCooling ? "❄️ حاوية مبردة" : "📦 حاوية عادية"
+            bin.hasCooling ? "❄️ حاوية مبردة" : "🧡 حاوية عادية"
           )
         );
+        popupEl.appendChild(document.createElement("br"));
+        const foodLine = document.createElement("span");
+        foodLine.style.fontWeight = "700";
+        foodLine.style.color = hasFood ? "#059669" : "#64748b";
+        foodLine.textContent = hasFood
+          ? `الوجبات المتاحة الآن: ${foodCount}`
+          : "لا توجد وجبات متاحة حالياً";
+        popupEl.appendChild(foodLine);
 
-        L.circleMarker([bin.latitude, bin.longitude], {
-          radius: 9,
-          color: "#ffffff",
-          weight: 2,
-          fillColor: bin.hasCooling ? "#0E7490" : "#156343",
-          fillOpacity: 0.95,
-        })
+        const gradient = bin.hasCooling
+          ? "linear-gradient(135deg, #38bdf8, #0284c7)"
+          : "linear-gradient(135deg, #ff8a5b, #f97316)";
+        const pulseColor = bin.hasCooling
+          ? "rgba(2, 132, 199, 0.48)"
+          : "rgba(249, 115, 22, 0.48)";
+        const shadowColor = bin.hasCooling
+          ? "rgba(2, 132, 199, 0.4)"
+          : "rgba(249, 115, 22, 0.4)";
+
+        const iconSvg = bin.hasCooling
+          ? `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="2" y1="12" x2="22" y2="12"/><line x1="12" y1="2" x2="12" y2="22"/><path d="m20 16-4-4 4-4"/><path d="m4 8 4 4-4 4"/><path d="m16 4-4 4-4-4"/><path d="m8 20 4-4 4 4"/></svg>`
+          : `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>`;
+
+        const badgeHtml = hasFood
+          ? `<span class="etaam-map-bin-badge">${foodCount > 9 ? "9+" : foodCount}</span>`
+          : "";
+        const pulseHtml = hasFood
+          ? `<span class="etaam-map-bin-pulse" style="background:${pulseColor};border:1.5px solid ${pulseColor};"></span>`
+          : "";
+
+        const divIcon = L.divIcon({
+          className: "",
+          iconSize: [34, 34],
+          iconAnchor: [17, 17],
+          popupAnchor: [0, -16],
+          html: `<div class="etaam-map-bin-wrap">${pulseHtml}<div class="etaam-map-bin-pin" style="background:${gradient};box-shadow:0 3px 8px ${shadowColor};">${iconSvg}</div>${badgeHtml}</div>`,
+        });
+
+        L.marker([bin.latitude, bin.longitude], { icon: divIcon })
           .bindPopup(popupEl)
           .addTo(map);
       });

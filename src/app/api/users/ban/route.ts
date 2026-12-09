@@ -17,7 +17,15 @@ export async function POST(request: Request) {
   const body = (await request.json()) as Record<string, unknown>;
   const deviceId =
     typeof body.deviceId === "string" ? body.deviceId.trim().slice(0, 128) : "";
-  const uid = typeof body.uid === "string" ? body.uid.trim().slice(0, 128) : "";
+  let uid = typeof body.uid === "string" ? body.uid.trim().slice(0, 128) : "";
+
+  if (!uid && deviceId) {
+    const devSnap = await db.collection("devices").doc(deviceId).get();
+    const storedUid = devSnap.data()?.uid;
+    if (typeof storedUid === "string" && storedUid.trim().length > 0) {
+      uid = storedUid.trim();
+    }
+  }
   const action = body.action === "unban" ? "unban" : "ban";
   const durationHoursRaw = body.durationHours;
   const durationHours =
