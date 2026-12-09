@@ -14,8 +14,10 @@ import { adminFetch } from "@/lib/utils/admin-fetch";
 
 export function SettingsManager({
   initialSettings,
+  canEdit = true,
 }: {
   initialSettings: AppSettingsRecord | null;
+  canEdit?: boolean;
 }) {
   const router = useRouter();
   const [searchRadiusKm, setSearchRadiusKm] = useState(
@@ -44,14 +46,22 @@ export function SettingsManager({
   const [feedback, setFeedback] = useState<string | null>(null);
 
   function toggleFeature(key: FeatureKey) {
-    setFeatureAccess((prev) => ({
-      ...prev,
-      [key]: !prev[key],
-    }));
+    if (!canEdit) return;
+    setFeatureAccess((prev) => {
+      const nextValue = !prev[key];
+      if (nextValue) {
+        setEnableUserAccounts(true);
+      }
+      return {
+        ...prev,
+        [key]: nextValue,
+      };
+    });
   }
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
+    if (!canEdit) return;
     setError(null);
     setFeedback(null);
     setBusy(true);
@@ -79,6 +89,11 @@ export function SettingsManager({
 
   return (
     <form onSubmit={handleSave} className="space-y-6 max-w-3xl">
+      {!canEdit ? (
+        <div className="rounded-xl bg-etaam-amber-light border border-etaam-amber/30 px-4 py-3 text-sm text-etaam-amber font-medium">
+          وضع العرض فقط: تعديل إعدادات التطبيق العامة والصلاحيات متاح للمدير العام (Super Admin) فقط.
+        </div>
+      ) : null}
       {error ? (
         <div className="rounded-xl bg-etaam-danger-light border border-etaam-danger/20 px-4 py-3 text-sm text-etaam-danger">
           {error}
@@ -214,8 +229,9 @@ export function SettingsManager({
 
                 <button
                   type="button"
+                  disabled={!canEdit}
                   onClick={() => toggleFeature(key)}
-                  className={`shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border transition-all active:scale-95 ${
+                  className={`shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border transition-all active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed ${
                     requiresAccount
                       ? "bg-etaam-amber-light text-etaam-amber border-etaam-amber/30"
                       : "bg-etaam-light text-etaam-primary border-etaam-primary/25"
@@ -240,7 +256,11 @@ export function SettingsManager({
       </div>
 
       <div>
-        <button type="submit" disabled={busy} className="etaam-btn-primary">
+        <button
+          type="submit"
+          disabled={busy || !canEdit}
+          className="etaam-btn-primary disabled:opacity-50 disabled:cursor-not-allowed"
+        >
           <Save className="h-4 w-4" />
           <span>{busy ? "جاري الحفظ..." : "حفظ جميع الإعدادات والصلاحيات"}</span>
         </button>

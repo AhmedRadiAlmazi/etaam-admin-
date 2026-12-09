@@ -47,6 +47,10 @@ export async function POST(request: Request) {
 
   const deviceId =
     typeof body.deviceId === "string" ? body.deviceId.trim().slice(0, 128) : "";
+  const legacyDeviceId =
+    typeof body.legacyDeviceId === "string"
+      ? body.legacyDeviceId.trim().slice(0, 128)
+      : "";
   const previousAnonymousUid =
     typeof body.previousAnonymousUid === "string"
       ? body.previousAnonymousUid.trim().slice(0, 128)
@@ -57,6 +61,31 @@ export async function POST(request: Request) {
       : "";
 
   const verifiedUid = decoded.uid;
+
+  // Reject history attribution if this device or account is currently banned
+  const nowMs = Date.now();
+  const isDocBanned = (data: FirebaseFirestore.DocumentData | undefined): boolean => {
+    if (!data) return false;
+    if (data.isBanned === true) return true;
+    const until = data.bannedUntil;
+    if (until && typeof until.toMillis === "function") {
+      return until.toMillis() > nowMs;
+    }
+    return false;
+  };
+
+  const [deviceSnap, userSnap] = await Promise.all([
+    deviceId ? db.collection("devices").doc(deviceId).get() : Promise.resolve(null),
+    db.collection("users").doc(verifiedUid).get(),
+  ]);
+
+  if (isDocBanned(deviceSnap?.data()) || isDocBanned(userSnap.data())) {
+    return NextResponse.json(
+      { error: "هذا الجهاز أو الحساب محظور حالياً لمخالفة سياسات إطعام." },
+      { status: 403 }
+    );
+  }
+
   const verifiedEmail =
     typeof decoded.email === "string" ? decoded.email.trim() : "";
   const resolvedDisplayName =
@@ -78,6 +107,16 @@ export async function POST(request: Request) {
       db
         .collection("food_items")
         .where("donorDeviceId", "==", deviceId)
+        .limit(100)
+        .get()
+    );
+  }
+
+  if (legacyDeviceId && legacyDeviceId !== deviceId) {
+    queries.push(
+      db
+        .collection("food_items")
+        .where("donorDeviceId", "==", legacyDeviceId)
         .limit(100)
         .get()
     );
@@ -137,6 +176,7 @@ export async function POST(request: Request) {
       batch.update(doc.ref, {
         donorUid: verifiedUid,
         donorHasAccount: true,
+        ...(deviceId ? { donorDeviceId: deviceId } : {}),
         ...(verifiedEmail ? { donorEmail: verifiedEmail } : {}),
         ...(resolvedDisplayName ? { donorDisplayName: resolvedDisplayName } : {}),
         attributedAt: FieldValue.serverTimestamp(),

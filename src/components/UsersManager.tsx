@@ -17,6 +17,8 @@ import {
   Download,
   Pencil,
   Trash2,
+  Ban,
+  ShieldAlert,
 } from "lucide-react";
 import {
   FOOD_STATUS_LABELS_AR,
@@ -72,6 +74,81 @@ export function UsersManager({
   const [historyDevice, setHistoryDevice] = useState<DeviceRecord | null>(null);
   const [historyItems, setHistoryItems] = useState<FoodItemRecord[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [banDeviceTarget, setBanDeviceTarget] = useState<DeviceRecord | null>(null);
+  const [banDurationHours, setBanDurationHours] = useState<number | null>(24);
+  const [banReason, setBanReason] = useState("مخالفة سياسات وقوانين منصة إطعام");
+  const [banBusy, setBanBusy] = useState(false);
+
+  function isDeviceCurrentlyBanned(dev: DeviceRecord): boolean {
+    if (dev.isBanned) return true;
+    if (dev.bannedUntil) {
+      const ts = new Date(dev.bannedUntil).getTime();
+      if (!Number.isNaN(ts) && ts > Date.now()) return true;
+    }
+    return false;
+  }
+
+  async function handleConfirmBan() {
+    if (!banDeviceTarget) return;
+    setBanBusy(true);
+    try {
+      await adminFetch("/api/users/ban", {
+        method: "POST",
+        body: JSON.stringify({
+          deviceId: banDeviceTarget.deviceId,
+          uid: banDeviceTarget.uid,
+          action: "ban",
+          durationHours: banDurationHours,
+          reason: banReason.trim() || "مخالفة سياسات وقوانين منصة إطعام",
+        }),
+      });
+      toast.success(
+        "تم تنفيذ الحظر",
+        banDurationHours === null
+          ? "تم حظر الجهاز بشكل دائم من النشر والتفاعل."
+          : "تم تطبيق الحظر المؤقت على الجهاز بنجاح."
+      );
+      setBanDeviceTarget(null);
+      router.refresh();
+    } catch (err) {
+      toast.error(
+        "تعذر تنفيذ الحظر",
+        err instanceof Error ? err.message : "حدث خطأ غير متوقع"
+      );
+    } finally {
+      setBanBusy(false);
+    }
+  }
+
+  async function handleUnbanDevice(dev: DeviceRecord) {
+    const ok = await confirm({
+      title: "رفع الحظر عن الجهاز؟",
+      description: `سيتمكن صاحب الجهاز (${dev.donorDisplayName || dev.deviceId.slice(0, 10)}) من النشر والتفاعل مجدداً.`,
+      confirmLabel: "رفع الحظر",
+      cancelLabel: "إلغاء",
+    });
+    if (!ok) return;
+    setBanBusy(true);
+    try {
+      await adminFetch("/api/users/ban", {
+        method: "POST",
+        body: JSON.stringify({
+          deviceId: dev.deviceId,
+          uid: dev.uid,
+          action: "unban",
+        }),
+      });
+      toast.success("تم رفع الحظر", "أصبح الجهاز مفعّلاً مجدداً.");
+      router.refresh();
+    } catch (err) {
+      toast.error(
+        "تعذر رفع الحظر",
+        err instanceof Error ? err.message : "حدث خطأ غير متوقع"
+      );
+    } finally {
+      setBanBusy(false);
+    }
+  }
 
   async function handleOpenHistory(dev: DeviceRecord) {
     setHistoryDevice(dev);
@@ -426,15 +503,25 @@ export function UsersManager({
                         {dev.platform}
                       </td>
                       <td className="py-3.5 px-4">
-                        <span
-                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold ${
-                            dev.hasAccount
-                              ? "bg-etaam-light text-etaam-primary"
-                              : "bg-etaam-amber-light text-etaam-amber"
-                          }`}
-                        >
-                          {dev.hasAccount ? "حساب موثّق ✓" : "زائر بدون حساب"}
-                        </span>
+                        <div className="flex flex-col items-start gap-1">
+                          <span
+                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold ${
+                              dev.hasAccount
+                                ? "bg-etaam-light text-etaam-primary"
+                                : "bg-etaam-amber-light text-etaam-amber"
+                            }`}
+                          >
+                            {dev.hasAccount ? "حساب موثّق ✓" : "زائر بدون حساب"}
+                          </span>
+                          {isDeviceCurrentlyBanned(dev) ? (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-etaam-danger-light text-etaam-danger">
+                              <Ban className="h-3 w-3" />
+                              {dev.isBanned
+                                ? "محظور نهائياً"
+                                : `محظور حتى ${formatShortDate(dev.bannedUntil ?? "")}`}
+                            </span>
+                          ) : null}
+                        </div>
                       </td>
                       <td className="py-3.5 px-4 text-xs tabular-nums">
                         <span className="font-bold text-etaam-ink">
@@ -450,14 +537,41 @@ export function UsersManager({
                         {formatShortDate(dev.lastActiveAt)}
                       </td>
                       <td className="py-3.5 px-5">
-                        <button
-                          type="button"
-                          onClick={() => handleOpenHistory(dev)}
-                          className="inline-flex items-center gap-1.5 rounded-xl border border-etaam-border bg-etaam-surface hover:bg-etaam-soft px-3 py-1.5 text-xs font-bold text-etaam-ink transition-colors"
-                        >
-                          <UtensilsCrossed className="h-3.5 w-3.5 text-etaam-primary" />
-                          <span>عرض الأطعمة</span>
-                        </button>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => handleOpenHistory(dev)}
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-etaam-border bg-etaam-surface hover:bg-etaam-soft px-3 py-1.5 text-xs font-bold text-etaam-ink transition-colors"
+                          >
+                            <UtensilsCrossed className="h-3.5 w-3.5 text-etaam-primary" />
+                            <span>الأطعمة</span>
+                          </button>
+                          {isDeviceCurrentlyBanned(dev) ? (
+                            <button
+                              type="button"
+                              disabled={banBusy}
+                              onClick={() => handleUnbanDevice(dev)}
+                              className="inline-flex items-center gap-1.5 rounded-xl border border-etaam-primary/30 bg-etaam-light hover:bg-etaam-primary/15 px-3 py-1.5 text-xs font-bold text-etaam-primary transition-colors"
+                            >
+                              <ShieldCheck className="h-3.5 w-3.5" />
+                              <span>رفع الحظر</span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={banBusy}
+                              onClick={() => {
+                                setBanDeviceTarget(dev);
+                                setBanDurationHours(24);
+                                setBanReason("مخالفة سياسات وقوانين منصة إطعام");
+                              }}
+                              className="inline-flex items-center gap-1.5 rounded-xl border border-etaam-danger/30 bg-etaam-danger-light hover:bg-etaam-danger/15 px-3 py-1.5 text-xs font-bold text-etaam-danger transition-colors"
+                            >
+                              <Ban className="h-3.5 w-3.5" />
+                              <span>حظر الجهاز</span>
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -465,6 +579,107 @@ export function UsersManager({
               </table>
             )}
           </div>
+
+          {/* Ban Device Modal */}
+          {banDeviceTarget ? (
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-xs">
+              <div className="etaam-card w-full max-w-md overflow-hidden">
+                <div className="flex items-center justify-between gap-3 px-6 py-4 border-b border-etaam-border">
+                  <div className="flex items-center gap-2.5">
+                    <div className="h-9 w-9 rounded-xl bg-etaam-danger-light text-etaam-danger flex items-center justify-center">
+                      <ShieldAlert className="h-5 w-5" />
+                    </div>
+                    <div>
+                      <h3 className="font-display font-extrabold text-base text-etaam-ink">
+                        حظر الجهاز من النشر والتفاعل
+                      </h3>
+                      <p className="text-xs text-etaam-ink-muted">
+                        {banDeviceTarget.donorDisplayName ||
+                          banDeviceTarget.email ||
+                          `#${banDeviceTarget.deviceId.slice(0, 12)}`}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setBanDeviceTarget(null)}
+                    className="p-2 rounded-xl text-etaam-ink-muted hover:bg-etaam-soft"
+                  >
+                    <X className="h-5 w-5" />
+                  </button>
+                </div>
+
+                <div className="p-5 space-y-4">
+                  <div>
+                    <label className="block text-xs font-bold text-etaam-ink mb-2">
+                      مدة الحظر
+                    </label>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                      {[
+                        { label: "24 ساعة", hours: 24 },
+                        { label: "3 أيام", hours: 72 },
+                        { label: "7 أيام", hours: 168 },
+                        { label: "30 يوماً", hours: 720 },
+                        { label: "حظر دائم", hours: null },
+                      ].map((opt) => {
+                        const active = banDurationHours === opt.hours;
+                        return (
+                          <button
+                            key={opt.label}
+                            type="button"
+                            onClick={() => setBanDurationHours(opt.hours)}
+                            className={`px-3 py-2 rounded-xl text-xs font-bold border transition-all ${
+                              active
+                                ? "bg-etaam-danger text-white border-etaam-danger"
+                                : "bg-etaam-surface text-etaam-ink border-etaam-border hover:bg-etaam-soft"
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-etaam-ink mb-1.5">
+                      سبب الحظر (يظهر للمستخدم في التطبيق)
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={banReason}
+                      onChange={(e) => setBanReason(e.target.value)}
+                      className="etaam-input text-xs leading-relaxed"
+                      placeholder="مثال: نشر منشورات غير حقيقية ومخالفة سياسات إطعام"
+                    />
+                  </div>
+
+                  <p className="text-[11px] text-etaam-ink-muted leading-relaxed">
+                    سيتمكن المستخدم من التصفح فقط مع منعه تماماً من النشر أو الإيداع أو التفاعل من هذا الجهاز حتى لو سجّل دخولاً بحساب آخر.
+                  </p>
+
+                  <div className="flex items-center justify-end gap-2 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setBanDeviceTarget(null)}
+                      className="px-4 py-2 rounded-xl text-xs font-bold border border-etaam-border text-etaam-ink hover:bg-etaam-soft"
+                    >
+                      إلغاء
+                    </button>
+                    <button
+                      type="button"
+                      disabled={banBusy}
+                      onClick={handleConfirmBan}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-etaam-danger text-white hover:opacity-95 disabled:opacity-60"
+                    >
+                      <Ban className="h-3.5 w-3.5" />
+                      <span>{banBusy ? "جاري التطبيق..." : "تأكيد الحظر"}</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          ) : null}
 
           {/* Device / User Food History Modal */}
           {historyDevice ? (

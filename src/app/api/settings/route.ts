@@ -53,6 +53,12 @@ export async function PUT(request: Request) {
     featureAccess[key] = Boolean(rawAccess[key]);
   });
 
+  const lockedKeys = (Object.keys(featureAccess) as FeatureKey[]).filter(
+    (key) => featureAccess[key]
+  );
+  const enableUserAccounts =
+    Boolean(body.enableUserAccounts) || lockedKeys.length > 0;
+
   await db
     .collection("app_settings")
     .doc("global")
@@ -61,7 +67,7 @@ export async function PUT(request: Request) {
         searchRadiusKm,
         maxPendingDepositMinutes: Math.round(maxPendingDepositMinutes),
         autoReportThreshold: Math.round(autoReportThreshold),
-        enableUserAccounts: Boolean(body.enableUserAccounts),
+        enableUserAccounts,
         maintenanceMode: Boolean(body.maintenanceMode),
         safetyNoticeAr:
           typeof body.safetyNoticeAr === "string"
@@ -79,7 +85,7 @@ export async function PUT(request: Request) {
     action: "update",
     resource: "settings",
     resourceId: "global",
-    summary: `تحديث إعدادات التطبيق العامة (وضع الصيانة: ${Boolean(body.maintenanceMode) ? "مفعّل" : "متوقف"})`,
+    summary: `تحديث إعدادات التطبيق (الصيانة: ${Boolean(body.maintenanceMode) ? "مفعّل" : "متوقف"}، الحسابات: ${enableUserAccounts ? "متاحة" : "مخفية"}، الميزات المقفلة: ${lockedKeys.length > 0 ? lockedKeys.join(", ") : "لا يوجد"})`,
   });
 
   revalidateTag(ADMIN_CACHE_TAGS.settings);

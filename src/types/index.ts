@@ -75,6 +75,9 @@ export interface DeviceRecord {
   lastActiveAt: string;
   publishedCount: number;
   claimedCount: number;
+  isBanned?: boolean;
+  bannedUntil?: string | null;
+  banReason?: string;
 }
 
 export interface FoodRatingRecord {

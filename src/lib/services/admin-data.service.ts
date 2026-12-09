@@ -301,6 +301,9 @@ export async function listDevices(options?: {
       lastActiveAt: d.lastActiveAt?.toDate?.()?.toISOString() ?? "",
       publishedCount,
       claimedCount,
+      isBanned: Boolean(d.isBanned),
+      bannedUntil: d.bannedUntil?.toDate?.()?.toISOString() ?? null,
+      banReason: String(d.banReason ?? ""),
     };
   });
 }
