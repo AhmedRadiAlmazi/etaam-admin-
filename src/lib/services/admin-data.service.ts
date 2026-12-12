@@ -213,7 +213,7 @@ export async function listRecentFoodItems(
       id: doc.id,
       title: String(d.title ?? ""),
       description: String(d.description ?? ""),
-      imageUrl: String(d.imageUrl ?? ""),
+      imageUrl: String(d.imageUrl || d.thumbnailUrl || ""),
       categoryId: String(d.categoryId ?? ""),
       categoryNameAr: String(d.categoryNameAr ?? ""),
       requiresCooling: Boolean(d.requiresCooling),
@@ -440,7 +440,7 @@ export async function listBanners(): Promise<BannerRecord[]> {
       body: String(d.body ?? ""),
       badge: String(d.badge ?? ""),
       colorTheme: theme,
-      imageUrl: String(d.imageUrl ?? ""),
+      imageUrl: String(d.imageUrl || d.thumbnailUrl || ""),
       isActive: Boolean(d.isActive),
       sortOrder: Number(d.sortOrder ?? 1),
     };
