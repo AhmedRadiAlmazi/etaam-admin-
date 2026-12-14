@@ -96,7 +96,9 @@ export function SupportManager({
   const [copiedId, setCopiedId] = useState(false);
   const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
 
-  const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const messagesContainerRef = useRef<HTMLDivElement | null>(null);
+  const lastChatIdRef = useRef<string | null>(null);
+  const lastMessageIdRef = useRef<string | null>(null);
 
   const selectedChat = useMemo(
     () => chats.find((c) => c.id === selectedId) ?? null,
@@ -171,8 +173,28 @@ export function SupportManager({
   }, [refreshChats, loadThread, selectedId]);
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages.length, selectedId]);
+    const el = messagesContainerRef.current;
+    if (!el) return;
+    const latestId = messages.length > 0 ? messages[messages.length - 1].id : null;
+    const chatChanged = lastChatIdRef.current !== selectedId;
+    const hasNewMessage = latestId !== lastMessageIdRef.current;
+
+    lastChatIdRef.current = selectedId;
+    lastMessageIdRef.current = latestId;
+
+    if (chatChanged) {
+      el.scrollTop = el.scrollHeight;
+      return;
+    }
+
+    if (hasNewMessage) {
+      const distanceFromBottom =
+        el.scrollHeight - el.scrollTop - el.clientHeight;
+      if (distanceFromBottom < 180) {
+        el.scrollTop = el.scrollHeight;
+      }
+    }
+  }, [messages, selectedId]);
 
   useEffect(() => {
     if (!previewImageUrl) return;
@@ -301,10 +323,10 @@ export function SupportManager({
       ) : null}
 
       {/* WhatsApp-style Split-View */}
-      <div className="etaam-card overflow-hidden grid grid-cols-1 lg:grid-cols-12 min-h-[640px] max-h-[78vh]">
+      <div className="etaam-card overflow-hidden grid grid-cols-1 lg:grid-cols-12 lg:grid-rows-[minmax(0,1fr)] h-[760px] lg:h-[calc(100dvh-250px)] lg:min-h-[540px]">
         {/* Right Column: Chats List */}
-        <div className="lg:col-span-4 border-b lg:border-b-0 lg:border-l border-etaam-border flex flex-col min-h-0 bg-etaam-surface">
-          <div className="p-3.5 border-b border-etaam-border space-y-2.5">
+        <div className="lg:col-span-4 h-[260px] lg:h-full min-h-0 overflow-hidden border-b lg:border-b-0 lg:border-l border-etaam-border flex flex-col bg-etaam-surface">
+          <div className="shrink-0 p-3.5 border-b border-etaam-border space-y-2.5">
             <div className="flex items-center gap-2">
               <div className="relative flex-1">
                 <Search className="h-4 w-4 text-etaam-ink-muted absolute right-3 top-1/2 -translate-y-1/2" />
@@ -352,7 +374,7 @@ export function SupportManager({
             </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto divide-y divide-etaam-border/60">
+          <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-etaam-border/60">
             {filteredChats.length === 0 ? (
               <div className="p-8 text-center text-etaam-ink-muted text-sm space-y-2">
                 <MessageCircle className="h-8 w-8 mx-auto opacity-40" />
@@ -443,7 +465,7 @@ export function SupportManager({
         </div>
 
         {/* Left Column: Active Conversation */}
-        <div className="lg:col-span-8 flex flex-col min-h-0 bg-etaam-canvas/40">
+        <div className="lg:col-span-8 h-[500px] lg:h-full min-h-0 overflow-hidden flex flex-col bg-etaam-canvas/40">
           {!selectedChat ? (
             <div className="flex-1 flex flex-col items-center justify-center p-10 text-center text-etaam-ink-muted space-y-2">
               <Headphones className="h-12 w-12 opacity-30" />
@@ -457,7 +479,7 @@ export function SupportManager({
           ) : (
             <>
               {/* Thread Header */}
-              <div className="p-4 border-b border-etaam-border bg-etaam-surface flex flex-wrap items-center justify-between gap-3">
+              <div className="shrink-0 p-4 border-b border-etaam-border bg-etaam-surface flex flex-wrap items-center justify-between gap-3">
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
                     <h3 className="font-bold text-sm text-etaam-ink">
@@ -559,7 +581,10 @@ export function SupportManager({
               </div>
 
               {/* Messages Feed */}
-              <div className="flex-1 overflow-y-auto p-4 space-y-3">
+              <div
+                ref={messagesContainerRef}
+                className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3"
+              >
                 {loadingThread ? (
                   <p className="text-center text-xs text-etaam-ink-muted py-8">
                     جاري تحميل المحادثة...
@@ -621,11 +646,10 @@ export function SupportManager({
                     );
                   })
                 )}
-                <div ref={messagesEndRef} />
               </div>
 
               {/* Canned Replies + Composer */}
-              <div className="p-3.5 border-t border-etaam-border bg-etaam-surface space-y-2.5">
+              <div className="shrink-0 p-3.5 border-t border-etaam-border bg-etaam-surface space-y-2.5">
                 <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
                   {CANNED_REPLIES.map((item) => (
                     <button
