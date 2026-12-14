@@ -26,6 +26,7 @@ import {
   Store,
   ClipboardList,
   Headphones,
+  Timer,
 } from "lucide-react";
 import { useAdminAuth } from "@/hooks/useAdminAuth";
 import { getFirebaseClientAuth } from "@/lib/firebase/client";
@@ -44,11 +45,13 @@ const OPERATIONS_NAV = [
 const GOVERNANCE_NAV = [
   { href: "/support", label: "خدمة العملاء", icon: Headphones },
   { href: "/categories", label: "تصنيفات الطعام", icon: Tags },
+  { href: "/expiration", label: "إدارة صلاحية الطعام", icon: Timer },
   { href: "/reports", label: "البلاغات والسلامة", icon: Flag },
   { href: "/notifications", label: "إدارة الإشعارات", icon: Bell },
   { href: "/banners", label: "البنرات والإعلانات", icon: Megaphone },
   { href: "/users", label: "المستخدمون والإدارة", icon: Users },
   { href: "/audit", label: "سجل التدقيق", icon: ClipboardList },
+  { href: "/security", label: "الأمان ومراقبة الإساءة", icon: ShieldCheck },
   { href: "/settings", label: "إعدادات التطبيق", icon: Settings },
 ];
 

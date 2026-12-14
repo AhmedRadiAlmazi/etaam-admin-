@@ -1,40 +1,46 @@
 import { NextResponse } from "next/server";
-import { FieldValue } from "firebase-admin/firestore";
+import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import {
   getAdminAuth,
   getAdminFirestore,
   getAdminMessaging,
+  verifyAppCheckHeader,
 } from "@/lib/firebase/admin";
+import { runExpirationSweep } from "@/lib/services/expiration.service";
+import { deliverNotificationReliably } from "@/lib/services/notification-delivery.service";
+import { checkRateLimit } from "@/lib/services/rate-limit.service";
+import {
+  extractHashedIp,
+  logSecurityEvent,
+} from "@/lib/services/security-monitor.service";
+import {
+  DEFAULT_SYSTEM_EXPIRY_MINUTES,
+  resolveExpirationPolicy,
+} from "@/lib/utils/expiration-policy";
 
 type FoodEventType = "deposited" | "claimed";
 
-async function adjustBinCount(
-  db: FirebaseFirestore.Firestore,
-  binId: string,
-  delta: number
-): Promise<void> {
-  if (!binId || delta === 0) return;
-  try {
-    await db
-      .collection("bins")
-      .doc(binId)
-      .update({
-        availableFoodCount: FieldValue.increment(delta),
-        updatedAt: FieldValue.serverTimestamp(),
-      });
-  } catch (err: unknown) {
-    const code = (err as { code?: number | string })?.code;
-    if (code === 5 || code === "not-found") {
-      return;
-    }
-    throw err;
+function toDateSafe(value: unknown): Date {
+  if (value && typeof (value as { toDate?: () => Date }).toDate === "function") {
+    return (value as { toDate: () => Date }).toDate();
   }
+  if (value instanceof Date) return value;
+  return new Date();
 }
 
 /**
- * Spark-friendly replacement for the `onFoodItemStatusChanged` Cloud Function.
- * Called by the mobile app right after `confirmDeposit` or `confirmClaim`.
- * Fully idempotent: safe to retry without double-counting bins or duplicate pushes.
+ * Spark-friendly handler called by the mobile app right after `confirmDeposit`
+ * or `confirmClaim`.
+ *
+ * Guarantees:
+ * - Atomic bin counter increment/decrement inside the SAME Firestore transaction
+ *   as `binCountSynced`, preventing counter drift on partial failures.
+ * - Authoritatively resolves `expiresAt` from actual availability (`depositedAt`)
+ *   using the 3-tier policy (`custom > enabled category > system default`).
+ * - Sends nearby FCM push ONLY AFTER the transaction succeeds, with deterministic
+ *   deduplication and `background_jobs` failure tracking/retries.
+ * - Triggers a lease-guarded opportunistic expiration sweep so due items expire
+ *   promptly without relying exclusively on a daily cron.
  */
 export async function POST(request: Request) {
   const authHeader = request.headers.get("authorization");
@@ -54,6 +60,26 @@ export async function POST(request: Request) {
     );
   }
 
+  const hashedIp = extractHashedIp(request);
+  const appCheck = await verifyAppCheckHeader(
+    request.headers.get("x-firebase-appcheck")
+  );
+  if (!appCheck.valid) {
+    await logSecurityEvent(db, {
+      eventType: "app_check_failed",
+      severity: appCheck.enforced ? "high" : "low",
+      operation: "mobile_food_event",
+      reason: appCheck.reason ?? "invalid_app_check_token",
+      metadata: { enforced: appCheck.enforced, ipHash: hashedIp },
+    });
+    if (!appCheck.allowed) {
+      return NextResponse.json(
+        { error: "فشل التحقق من أصالة التطبيق (App Check)." },
+        { status: 403 }
+      );
+    }
+  }
+
   let decoded;
   try {
     decoded = await adminAuth.verifyIdToken(authHeader.slice(7).trim());
@@ -61,6 +87,23 @@ export async function POST(request: Request) {
     return NextResponse.json(
       { error: "رمز المصادقة غير صالح أو منتهي الصلاحية." },
       { status: 401 }
+    );
+  }
+
+  const isAnonymous = decoded.firebase?.sign_in_provider === "anonymous";
+  const rate = await checkRateLimit(db, {
+    operation: "update_listing",
+    subjectId: decoded.uid,
+    secondarySubjectId: hashedIp,
+    isAnonymous,
+  });
+  if (!rate.allowed) {
+    return NextResponse.json(
+      {
+        error: "تم تجاوز الحد المسموح لتحديث الوجبات. يرجى المحاولة لاحقاً.",
+        retryAfterSeconds: rate.retryAfterSeconds,
+      },
+      { status: 429, headers: { "Retry-After": String(rate.retryAfterSeconds) } }
     );
   }
 
@@ -80,9 +123,35 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "بيانات الطلب غير صالحة." }, { status: 400 });
   }
 
+  const messaging = getAdminMessaging();
   const foodRef = db.collection("food_items").doc(foodItemId);
 
   if (event === "deposited") {
+    const settingsSnap = await db.collection("app_settings").doc("global").get();
+    const settingsData = settingsSnap.data() ?? {};
+    const rawRadius = settingsData.searchRadiusKm;
+    const radiusKm =
+      typeof rawRadius === "number" && Number.isFinite(rawRadius) && rawRadius > 0
+        ? rawRadius
+        : 5;
+    const systemDefaultMinutes =
+      typeof settingsData.defaultFoodExpiryMinutes === "number" &&
+      Number.isFinite(settingsData.defaultFoodExpiryMinutes)
+        ? settingsData.defaultFoodExpiryMinutes
+        : DEFAULT_SYSTEM_EXPIRY_MINUTES;
+
+    // Pre-read food item to fetch category policy outside transaction if present
+    const initialSnap = await foodRef.get();
+    const initialCategoryId =
+      typeof initialSnap.data()?.categoryId === "string"
+        ? (initialSnap.data()?.categoryId as string).trim()
+        : "";
+    const catSnap =
+      initialCategoryId && !initialCategoryId.includes("/")
+        ? await db.collection("food_categories").doc(initialCategoryId).get()
+        : null;
+    const catData = catSnap?.exists ? catSnap.data() : undefined;
+
     let binId = "";
     let shouldIncrement = false;
     let foodData: FirebaseFirestore.DocumentData | null = null;
@@ -94,11 +163,57 @@ export async function POST(request: Request) {
       if (data.status !== "available" || data.donorUid !== decoded.uid) {
         return;
       }
+
       foodData = data;
-      binId = typeof data.binId === "string" ? data.binId : "";
-      if (data.binCountSynced !== "available") {
+      binId = typeof data.binId === "string" ? data.binId.trim() : "";
+
+      const needsSync = data.binCountSynced !== "available";
+      let binRef: FirebaseFirestore.DocumentReference | null = null;
+      let currentCount = 0;
+
+      if (needsSync && binId && !binId.includes("/")) {
+        binRef = db.collection("bins").doc(binId);
+        const binSnap = await tx.get(binRef);
+        if (binSnap.exists) {
+          currentCount = Number(binSnap.data()?.availableFoodCount ?? 0);
+        } else {
+          binRef = null;
+        }
+      }
+
+      // Authoritatively anchor expiresAt to actual depositedAt / publishedAt
+      const baseTime = toDateSafe(data.depositedAt ?? data.publishedAt ?? data.createdAt);
+      const resolved = resolveExpirationPolicy({
+        baseTime,
+        customExpiryMinutes:
+          typeof data.customExpiryMinutes === "number" ? data.customExpiryMinutes : null,
+        categoryDefaultMinutes:
+          typeof catData?.defaultExpiryMinutes === "number"
+            ? catData.defaultExpiryMinutes
+            : null,
+        categoryPolicyEnabled: catData ? catData.expiryPolicyEnabled !== false : false,
+        systemDefaultMinutes,
+      });
+
+      const foodUpdates: Record<string, unknown> = {
+        appliedExpiryMinutes: resolved.durationMinutes,
+        expiryPolicySource: resolved.source,
+        expiresAt: Timestamp.fromDate(resolved.expiresAt),
+        updatedAt: FieldValue.serverTimestamp(),
+      };
+
+      if (needsSync) {
         shouldIncrement = true;
-        tx.update(foodRef, { binCountSynced: "available" });
+        foodUpdates.binCountSynced = "available";
+      }
+
+      tx.update(foodRef, foodUpdates);
+
+      if (needsSync && binRef) {
+        tx.update(binRef, {
+          availableFoodCount: Math.max(0, currentCount) + 1,
+          updatedAt: FieldValue.serverTimestamp(),
+        });
       }
     });
 
@@ -109,15 +224,8 @@ export async function POST(request: Request) {
       );
     }
 
-    if (shouldIncrement && binId) {
-      await adjustBinCount(db, binId, 1);
-    }
-
-    // Idempotent nearby notification + FCM topic push
+    // Send notification ONLY AFTER the transaction has committed, with deduplication & retry logging
     const data = foodData as Record<string, unknown>;
-    const notifRef = db
-      .collection("notifications")
-      .doc(`food_available_${foodItemId}`);
     const geohash = typeof data.geohash === "string" ? data.geohash : "";
     const geohash5 = geohash.slice(0, 5);
     const title = "طعام جديد متاح بالقرب منك";
@@ -125,77 +233,32 @@ export async function POST(request: Request) {
       data.binName ?? "حاوية قريبة"
     }`;
 
-    const settingsSnap = await db.collection("app_settings").doc("global").get();
-    const rawRadius = settingsSnap.data()?.searchRadiusKm;
-    const radiusKm =
-      typeof rawRadius === "number" &&
-      Number.isFinite(rawRadius) &&
-      rawRadius > 0
-        ? rawRadius
-        : 5;
+    const delivery = await deliverNotificationReliably(db, messaging, {
+      dedupeKey: `food_available_${foodItemId}`,
+      notificationType: "new_food_nearby",
+      title,
+      body: bodyText,
+      foodItemId,
+      binId: binId || null,
+      targetGeohashPrefix: geohash5 || null,
+      radiusKm,
+      recipientUid: null,
+      fcmTopic: geohash5 ? `geo_${geohash5}` : null,
+    });
 
-    let createdNotification = false;
-    try {
-      await notifRef.create({
-        type: "new_food_nearby",
-        title,
-        body: bodyText,
-        foodItemId,
-        binId: binId || null,
-        targetGeohashPrefix: geohash5 || null,
-        radiusKm,
-        recipientUid: null,
-        isRead: false,
-        isActive: true,
-        createdAt: FieldValue.serverTimestamp(),
-      });
-      createdNotification = true;
-    } catch (err: unknown) {
-      const code = (err as { code?: number | string })?.code;
-      if (code !== 6 && code !== "already-exists") {
-        throw err;
-      }
-    }
-
-    let pushSent = false;
-    if (createdNotification && geohash5) {
-      const messaging = getAdminMessaging();
-      if (messaging) {
-        try {
-          await messaging.send({
-            topic: `geo_${geohash5}`,
-            notification: { title, body: bodyText },
-            android: {
-              priority: "high",
-              notification: {
-                channelId: "etaam_alerts",
-                sound: "default",
-                defaultVibrateTimings: true,
-              },
-            },
-            data: {
-              type: "new_food_nearby",
-              foodItemId,
-              binId,
-            },
-          });
-          pushSent = true;
-        } catch (err) {
-          console.warn("FCM topic push failed:", err);
-        }
-      }
-    }
+    // Opportunistic lease-guarded expiration sweep (non-fatal)
+    await runExpirationSweep(db, { messaging, respectLease: true }).catch(() => null);
 
     return NextResponse.json({
       ok: true,
       binIncremented: shouldIncrement,
-      createdNotification,
-      pushSent,
+      createdNotification: delivery.createdNotification,
+      pushSent: delivery.pushSent,
+      notificationJobId: delivery.jobId,
     });
   }
 
-  // event === "claimed"
-  let binId = "";
+  // event === "claimed" — atomic food sync + bin decrement inside ONE transaction
   let shouldDecrement = false;
   let found = false;
 
@@ -207,10 +270,34 @@ export async function POST(request: Request) {
       return;
     }
     found = true;
-    binId = typeof data.binId === "string" ? data.binId : "";
+    const binId = typeof data.binId === "string" ? data.binId.trim() : "";
+
     if (data.binCountSynced !== "claimed") {
+      let binRef: FirebaseFirestore.DocumentReference | null = null;
+      let currentCount = 0;
+
+      if (binId && !binId.includes("/")) {
+        binRef = db.collection("bins").doc(binId);
+        const binSnap = await tx.get(binRef);
+        if (binSnap.exists) {
+          currentCount = Number(binSnap.data()?.availableFoodCount ?? 0);
+        } else {
+          binRef = null;
+        }
+      }
+
       shouldDecrement = true;
-      tx.update(foodRef, { binCountSynced: "claimed" });
+      tx.update(foodRef, {
+        binCountSynced: "claimed",
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+
+      if (binRef) {
+        tx.update(binRef, {
+          availableFoodCount: Math.max(0, currentCount - 1),
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+      }
     }
   });
 
@@ -221,9 +308,8 @@ export async function POST(request: Request) {
     );
   }
 
-  if (shouldDecrement && binId) {
-    await adjustBinCount(db, binId, -1);
-  }
+  // Opportunistic lease-guarded expiration sweep (non-fatal)
+  await runExpirationSweep(db, { messaging, respectLease: true }).catch(() => null);
 
   return NextResponse.json({
     ok: true,

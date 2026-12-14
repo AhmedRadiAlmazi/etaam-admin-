@@ -1,6 +1,15 @@
 import { NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
-import { getAdminAuth, getAdminFirestore } from "@/lib/firebase/admin";
+import {
+  getAdminAuth,
+  getAdminFirestore,
+  verifyAppCheckHeader,
+} from "@/lib/firebase/admin";
+import { checkRateLimit } from "@/lib/services/rate-limit.service";
+import {
+  extractHashedIp,
+  logSecurityEvent,
+} from "@/lib/services/security-monitor.service";
 
 /**
  * Spark-friendly replacement for the `onReportCreated` Cloud Function.
@@ -26,6 +35,26 @@ export async function POST(request: Request) {
     );
   }
 
+  const hashedIp = extractHashedIp(request);
+  const appCheck = await verifyAppCheckHeader(
+    request.headers.get("x-firebase-appcheck")
+  );
+  if (!appCheck.valid) {
+    await logSecurityEvent(db, {
+      eventType: "app_check_failed",
+      severity: appCheck.enforced ? "high" : "low",
+      operation: "mobile_report_event",
+      reason: appCheck.reason ?? "invalid_app_check_token",
+      metadata: { enforced: appCheck.enforced, ipHash: hashedIp },
+    });
+    if (!appCheck.allowed) {
+      return NextResponse.json(
+        { error: "فشل التحقق من أصالة التطبيق (App Check)." },
+        { status: 403 }
+      );
+    }
+  }
+
   let decoded;
   try {
     decoded = await adminAuth.verifyIdToken(authHeader.slice(7).trim());
@@ -33,6 +62,23 @@ export async function POST(request: Request) {
     return NextResponse.json(
       { error: "رمز المصادقة غير صالح أو منتهي الصلاحية." },
       { status: 401 }
+    );
+  }
+
+  const isAnonymous = decoded.firebase?.sign_in_provider === "anonymous";
+  const rate = await checkRateLimit(db, {
+    operation: "submit_report",
+    subjectId: decoded.uid,
+    secondarySubjectId: hashedIp,
+    isAnonymous,
+  });
+  if (!rate.allowed) {
+    return NextResponse.json(
+      {
+        error: "تم تجاوز الحد المسموح لإرسال البلاغات. يرجى المحاولة لاحقاً.",
+        retryAfterSeconds: rate.retryAfterSeconds,
+      },
+      { status: 429, headers: { "Retry-After": String(rate.retryAfterSeconds) } }
     );
   }
 
@@ -63,7 +109,6 @@ export async function POST(request: Request) {
 
   let processed = false;
   let transitionedToReported = false;
-  let binIdToDecrement = "";
 
   await db.runTransaction(async (tx) => {
     const [reportSnap, foodSnap] = await Promise.all([
@@ -76,10 +121,11 @@ export async function POST(request: Request) {
     }
 
     const now = FieldValue.serverTimestamp();
-    tx.update(reportRef, { processedAt: now });
-    processed = true;
-
-    if (!foodSnap.exists) return;
+    if (!foodSnap.exists) {
+      tx.update(reportRef, { processedAt: now });
+      processed = true;
+      return;
+    }
 
     const data = foodSnap.data() ?? {};
     const nextCount = ((data.reportCount as number | undefined) ?? 0) + 1;
@@ -88,34 +134,37 @@ export async function POST(request: Request) {
       updatedAt: now,
     };
 
+    let binRef: FirebaseFirestore.DocumentReference | null = null;
+    let currentBinCount = 0;
+
     if (data.status === "available" && nextCount >= threshold) {
       updates.status = "reported";
       if (data.binCountSynced !== "reported") {
         updates.binCountSynced = "reported";
-        binIdToDecrement = typeof data.binId === "string" ? data.binId : "";
+        const binId = typeof data.binId === "string" ? data.binId.trim() : "";
+        if (binId && !binId.includes("/")) {
+          binRef = db.collection("bins").doc(binId);
+          const binSnap = await tx.get(binRef);
+          if (binSnap.exists) {
+            currentBinCount = Number(binSnap.data()?.availableFoodCount ?? 0);
+          } else {
+            binRef = null;
+          }
+        }
       }
       transitionedToReported = true;
     }
 
+    tx.update(reportRef, { processedAt: now });
     tx.update(foodRef, updates);
-  });
-
-  if (binIdToDecrement) {
-    try {
-      await db
-        .collection("bins")
-        .doc(binIdToDecrement)
-        .update({
-          availableFoodCount: FieldValue.increment(-1),
-          updatedAt: FieldValue.serverTimestamp(),
-        });
-    } catch (err: unknown) {
-      const code = (err as { code?: number | string })?.code;
-      if (code !== 5 && code !== "not-found") {
-        throw err;
-      }
+    if (binRef) {
+      tx.update(binRef, {
+        availableFoodCount: Math.max(0, currentBinCount - 1),
+        updatedAt: now,
+      });
     }
-  }
+    processed = true;
+  });
 
   return NextResponse.json({
     ok: true,

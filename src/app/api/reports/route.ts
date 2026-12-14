@@ -54,10 +54,29 @@ export async function PATCH(request: Request) {
     const foodRef = db.collection("food_items").doc(foodItemId);
     const foodSnap = await foodRef.get();
     if (foodSnap.exists) {
+      const fData = foodSnap.data() ?? {};
+      const wasAvailable = fData.status === "available" && fData.binCountSynced !== "expired";
+      const binId = typeof fData.binId === "string" ? fData.binId.trim() : "";
+
       batch.update(foodRef, {
         status: "expired",
+        expiredAt: FieldValue.serverTimestamp(),
+        expirationProcessedAt: FieldValue.serverTimestamp(),
+        binCountSynced: "expired",
         updatedAt: FieldValue.serverTimestamp(),
       });
+
+      if (wasAvailable && binId && !binId.includes("/")) {
+        const binRef = db.collection("bins").doc(binId);
+        const binSnap = await binRef.get();
+        if (binSnap.exists) {
+          const currentCount = Number(binSnap.data()?.availableFoodCount ?? 0);
+          batch.update(binRef, {
+            availableFoodCount: Math.max(0, currentCount - 1),
+            updatedAt: FieldValue.serverTimestamp(),
+          });
+        }
+      }
     }
   }
 

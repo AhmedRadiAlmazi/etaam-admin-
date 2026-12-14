@@ -8,6 +8,11 @@ import {
   getAdminAuth,
   getAdminFirestore,
 } from "@/lib/firebase/admin";
+import { checkRateLimit } from "@/lib/services/rate-limit.service";
+import {
+  extractHashedIp,
+  logSecurityEvent,
+} from "@/lib/services/security-monitor.service";
 
 export async function POST(request: Request) {
   const auth = getAdminAuth();
@@ -16,6 +21,19 @@ export async function POST(request: Request) {
     return NextResponse.json(
       { error: "Firebase Admin SDK غير مهيأ" },
       { status: 503 }
+    );
+  }
+
+  const hashedIp = extractHashedIp(request);
+  const rate = await checkRateLimit(db, {
+    operation: "auth_session",
+    subjectId: hashedIp,
+    isAnonymous: false,
+  });
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { error: "تم تجاوز محاولات تسجيل الدخول. يرجى المحاولة لاحقاً." },
+      { status: 429, headers: { "Retry-After": String(rate.retryAfterSeconds) } }
     );
   }
 
@@ -29,6 +47,15 @@ export async function POST(request: Request) {
     const decoded = await auth.verifyIdToken(idToken);
     const admin = await getActiveAdminRole(decoded.uid);
     if (!admin) {
+      await logSecurityEvent(db, {
+        eventType: "unauthorized_access",
+        severity: "high",
+        uid: decoded.uid,
+        isAnonymous: decoded.firebase?.sign_in_provider === "anonymous",
+        operation: "admin_login",
+        reason: "non_admin_attempted_dashboard_login",
+        metadata: { ipHash: hashedIp },
+      });
       return NextResponse.json(
         { error: "هذا الحساب غير مخوّل للوصول إلى لوحة الإدارة." },
         { status: 403 }

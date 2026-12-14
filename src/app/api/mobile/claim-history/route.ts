@@ -1,6 +1,15 @@
 import { NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
-import { getAdminAuth, getAdminFirestore } from "@/lib/firebase/admin";
+import {
+  getAdminAuth,
+  getAdminFirestore,
+  verifyAppCheckHeader,
+} from "@/lib/firebase/admin";
+import { checkRateLimit } from "@/lib/services/rate-limit.service";
+import {
+  extractHashedIp,
+  logSecurityEvent,
+} from "@/lib/services/security-monitor.service";
 
 export async function POST(request: Request) {
   const authHeader = request.headers.get("authorization");
@@ -20,6 +29,26 @@ export async function POST(request: Request) {
     );
   }
 
+  const hashedIp = extractHashedIp(request);
+  const appCheck = await verifyAppCheckHeader(
+    request.headers.get("x-firebase-appcheck")
+  );
+  if (!appCheck.valid) {
+    await logSecurityEvent(db, {
+      eventType: "app_check_failed",
+      severity: appCheck.enforced ? "high" : "low",
+      operation: "claim_history",
+      reason: appCheck.reason ?? "invalid_app_check_token",
+      metadata: { enforced: appCheck.enforced, ipHash: hashedIp },
+    });
+    if (!appCheck.allowed) {
+      return NextResponse.json(
+        { error: "فشل التحقق من أصالة التطبيق (App Check)." },
+        { status: 403 }
+      );
+    }
+  }
+
   let decoded;
   try {
     decoded = await adminAuth.verifyIdToken(authHeader.slice(7).trim());
@@ -35,6 +64,22 @@ export async function POST(request: Request) {
     return NextResponse.json(
       { error: "يجب تسجيل الدخول بحساب مسجّل لتوثيق المساهمات." },
       { status: 403 }
+    );
+  }
+
+  const rate = await checkRateLimit(db, {
+    operation: "claim_history",
+    subjectId: decoded.uid,
+    secondarySubjectId: hashedIp,
+    isAnonymous: false,
+  });
+  if (!rate.allowed) {
+    return NextResponse.json(
+      {
+        error: "تم تجاوز الحد المسموح لتوثيق المساهمات. يرجى المحاولة لاحقاً.",
+        retryAfterSeconds: rate.retryAfterSeconds,
+      },
+      { status: 429, headers: { "Retry-After": String(rate.retryAfterSeconds) } }
     );
   }
 
@@ -93,7 +138,29 @@ export async function POST(request: Request) {
     (typeof decoded.name === "string" ? decoded.name.trim() : "") ||
     (verifiedEmail ? verifiedEmail.split("@")[0] : "");
 
-  // Collect all candidate food items from this device, previous anonymous session, or current UID
+  // Security: Only trust `deviceId` if that device document does not yet exist
+  // OR is already bound to this verified UID (prevents device/history hijacking).
+  const existingDeviceOwnerUid =
+    typeof deviceSnap?.data()?.uid === "string"
+      ? (deviceSnap?.data()?.uid as string)
+      : "";
+  const isDeviceOwnedByOther =
+    Boolean(existingDeviceOwnerUid) && existingDeviceOwnerUid !== verifiedUid;
+
+  if (isDeviceOwnedByOther) {
+    await logSecurityEvent(db, {
+      eventType: "unauthorized_access",
+      severity: "high",
+      uid: verifiedUid,
+      isAnonymous: false,
+      operation: "claim_history",
+      reason: "attempted_foreign_device_history_claim",
+      metadata: { ipHash: hashedIp },
+    });
+  }
+
+  // Only attribute items owned by the verified UID (from Firebase linkWithCredential)
+  // or from a device already verified to belong to this UID.
   const queries = [
     db
       .collection("food_items")
@@ -102,7 +169,7 @@ export async function POST(request: Request) {
       .get(),
   ];
 
-  if (deviceId) {
+  if (deviceId && !isDeviceOwnedByOther && existingDeviceOwnerUid === verifiedUid) {
     queries.push(
       db
         .collection("food_items")
@@ -112,29 +179,8 @@ export async function POST(request: Request) {
     );
   }
 
-  if (legacyDeviceId && legacyDeviceId !== deviceId) {
-    queries.push(
-      db
-        .collection("food_items")
-        .where("donorDeviceId", "==", legacyDeviceId)
-        .limit(100)
-        .get()
-    );
-  }
-
-  if (
-    previousAnonymousUid &&
-    previousAnonymousUid !== verifiedUid &&
-    previousAnonymousUid !== "local_preview_user"
-  ) {
-    queries.push(
-      db
-        .collection("food_items")
-        .where("donorUid", "==", previousAnonymousUid)
-        .limit(100)
-        .get()
-    );
-  }
+  void legacyDeviceId;
+  void previousAnonymousUid;
 
   const snapshots = await Promise.all(queries);
   const candidateDocs = new Map<
@@ -185,8 +231,8 @@ export async function POST(request: Request) {
     }
   }
 
-  // Sync device & verified user profile documents
-  if (deviceId) {
+  // Sync device & verified user profile documents (never overwrite another user's device)
+  if (deviceId && !isDeviceOwnedByOther) {
     batch.set(
       db.collection("devices").doc(deviceId),
       {

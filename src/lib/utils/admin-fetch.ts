@@ -1,4 +1,7 @@
-import { getFirebaseClientAuth } from "@/lib/firebase/client";
+import {
+  getClientAppCheckToken,
+  getFirebaseClientAuth,
+} from "@/lib/firebase/client";
 
 /**
  * Authenticated fetch wrapper for Next.js Admin Route Handlers.
@@ -14,12 +17,16 @@ export async function adminFetch<T = unknown>(
     throw new Error("يجب تسجيل الدخول كمدير أولاً من صفحة /login لإجراء التعديلات.");
   }
 
-  const token = await currentUser.getIdToken();
+  const [token, appCheckToken] = await Promise.all([
+    currentUser.getIdToken(),
+    getClientAppCheckToken(),
+  ]);
   const response = await fetch(url, {
     ...options,
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${token}`,
+      ...(appCheckToken ? { "X-Firebase-AppCheck": appCheckToken } : {}),
       ...(options.headers || {}),
     },
   });

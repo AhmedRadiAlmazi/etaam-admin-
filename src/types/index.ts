@@ -33,10 +33,13 @@ export interface FoodCategoryRecord {
   icon: string;
   requiresCooling: boolean;
   defaultExpiryMinutes: number;
+  expiryPolicyEnabled: boolean;
   safetyGuidelinesAr: string;
   sortOrder: number;
   isActive: boolean;
 }
+
+export type ExpiryPolicySource = "custom" | "category" | "system_default";
 
 export interface FoodItemRecord {
   id: string;
@@ -51,7 +54,12 @@ export interface FoodItemRecord {
   status: FoodItemStatus;
   preparedAt: string;
   publishedAt: string;
+  depositedAt?: string;
   expiresAt: string;
+  expiredAt?: string;
+  customExpiryMinutes?: number | null;
+  appliedExpiryMinutes?: number | null;
+  expiryPolicySource?: ExpiryPolicySource;
   reportCount: number;
   donorUid: string;
   donorDeviceId: string;
@@ -394,6 +402,7 @@ export interface SupportMessageRecord {
 export interface AppSettingsRecord {
   searchRadiusKm: number;
   maxPendingDepositMinutes: number;
+  defaultFoodExpiryMinutes: number;
   autoReportThreshold: number;
   enableUserAccounts: boolean;
   maintenanceMode: boolean;
@@ -401,6 +410,25 @@ export interface AppSettingsRecord {
   featureAccess: FeatureAccessMap;
   heartfeltMessages?: HeartfeltMessagesMap;
   supportSettings?: SupportSettings;
+}
+
+export type BackgroundJobType = "notification" | "expiration";
+export type BackgroundJobStatus = "pending" | "succeeded" | "failed";
+
+export interface BackgroundJobRecord {
+  id: string;
+  type: BackgroundJobType;
+  dedupeKey: string;
+  status: BackgroundJobStatus;
+  attempts: number;
+  maxAttempts: number;
+  lastError: string;
+  foodItemId: string | null;
+  binId: string | null;
+  summary: string;
+  nextRetryAt: string | null;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface AdminUserRecord {
@@ -470,7 +498,8 @@ export type AuditResource =
   | "settings"
   | "user"
   | "partner"
-  | "support";
+  | "support"
+  | "expiration";
 
 export const AUDIT_ACTION_LABELS_AR: Record<AuditAction, string> = {
   create: "إضافة",
@@ -491,6 +520,7 @@ export const AUDIT_RESOURCE_LABELS_AR: Record<AuditResource, string> = {
   user: "مشرف",
   partner: "شريك موثّق",
   support: "خدمة العملاء",
+  expiration: "سياسة الصلاحية",
 };
 
 export interface AuditLogRecord {
@@ -503,6 +533,8 @@ export interface AuditLogRecord {
   resource: AuditResource;
   resourceId: string;
   summary: string;
+  previousValue?: Record<string, unknown> | null;
+  newValue?: Record<string, unknown> | null;
   createdAt: string;
 }
 

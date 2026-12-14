@@ -1,15 +1,14 @@
 import crypto from "crypto";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import {
   ADMIN_SESSION_COOKIE,
   getAdminFirestore,
+  getAdminMessaging,
   verifyAdminRequest,
   verifyAdminSessionCookie,
 } from "@/lib/firebase/admin";
-
-const PAGE_SIZE = 200;
+import { runExpirationSweep } from "@/lib/services/expiration.service";
 
 function matchesCronSecret(candidate: string | null): boolean {
   const expected = process.env.CRON_SECRET?.trim();
@@ -41,9 +40,10 @@ async function isAuthorizedCronCaller(request: Request): Promise<boolean> {
 }
 
 /**
- * Spark-friendly replacement for the `expireFoodItems` scheduled Cloud Function.
- * Invoked by Vercel Cron (daily on Hobby plan) or a free external cron service
- * (e.g., cron-job.org every 15 minutes) using `Authorization: Bearer <CRON_SECRET>`.
+ * Spark-friendly scheduled expiration & retry-queue runner.
+ * Delegates to the centralized transactional `runExpirationSweep()` service,
+ * which expires items based on their actual `expiresAt` timestamps, decrements
+ * bin counters atomically, prevents duplicate processing, and retries due failed jobs.
  */
 async function handleExpireFood(request: Request) {
   const authorized = await isAuthorizedCronCaller(request);
@@ -59,108 +59,15 @@ async function handleExpireFood(request: Request) {
     );
   }
 
-  const now = Timestamp.now();
-  const settingsSnap = await db.collection("app_settings").doc("global").get();
-  const rawMaxPending = settingsSnap.data()?.maxPendingDepositMinutes;
-  const maxPendingMinutes =
-    typeof rawMaxPending === "number" &&
-    Number.isFinite(rawMaxPending) &&
-    rawMaxPending > 0
-      ? rawMaxPending
-      : 60;
-
-  const pendingCutoff = Timestamp.fromMillis(
-    now.toMillis() - maxPendingMinutes * 60 * 1000
-  );
-
-  let expiredAvailable = 0;
-  let expiredPending = 0;
-  const binDecrements = new Map<string, number>();
-
-  // 1. Expire available items past expiresAt and track per-bin count decrements
-  const availableQuery = db
-    .collection("food_items")
-    .where("status", "==", "available")
-    .where("expiresAt", "<=", now);
-
-  while (true) {
-    const snap = await availableQuery.limit(PAGE_SIZE).get();
-    if (snap.empty) break;
-
-    const batch = db.batch();
-    for (const doc of snap.docs) {
-      const data = doc.data();
-      const binId = typeof data.binId === "string" ? data.binId : "";
-      if (binId && data.binCountSynced !== "expired") {
-        binDecrements.set(binId, (binDecrements.get(binId) ?? 0) + 1);
-      }
-      batch.update(doc.ref, {
-        status: "expired",
-        binCountSynced: "expired",
-        updatedAt: FieldValue.serverTimestamp(),
-      });
-    }
-    await batch.commit();
-    expiredAvailable += snap.size;
-
-    if (snap.size < PAGE_SIZE) break;
-  }
-
-  // 2. Apply aggregated bin availableFoodCount decrements
-  let binsUpdated = 0;
-  await Promise.all(
-    Array.from(binDecrements.entries()).map(async ([binId, count]) => {
-      try {
-        await db
-          .collection("bins")
-          .doc(binId)
-          .update({
-            availableFoodCount: FieldValue.increment(-count),
-            updatedAt: FieldValue.serverTimestamp(),
-          });
-        binsUpdated += 1;
-      } catch (err: unknown) {
-        const code = (err as { code?: number | string })?.code;
-        if (code !== 5 && code !== "not-found") {
-          console.warn("Failed to decrement bin count on expiry:", {
-            binId,
-            count,
-            err,
-          });
-        }
-      }
-    })
-  );
-
-  // 3. Expire abandoned pending_deposit items
-  const pendingQuery = db
-    .collection("food_items")
-    .where("status", "==", "pending_deposit")
-    .where("publishedAt", "<=", pendingCutoff);
-
-  while (true) {
-    const snap = await pendingQuery.limit(PAGE_SIZE).get();
-    if (snap.empty) break;
-
-    const batch = db.batch();
-    for (const doc of snap.docs) {
-      batch.update(doc.ref, {
-        status: "expired",
-        updatedAt: FieldValue.serverTimestamp(),
-      });
-    }
-    await batch.commit();
-    expiredPending += snap.size;
-
-    if (snap.size < PAGE_SIZE) break;
-  }
+  const result = await runExpirationSweep(db, {
+    messaging: getAdminMessaging(),
+    respectLease: false,
+  });
 
   return NextResponse.json({
     ok: true,
-    expiredAvailable,
-    expiredPending,
-    totalExpired: expiredAvailable + expiredPending,
-    binsUpdated,
+    ...result,
+    binsUpdated: result.binsDecremented,
   });
 }
 

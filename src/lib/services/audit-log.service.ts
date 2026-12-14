@@ -8,6 +8,8 @@ export interface LogAdminActionParams {
   resource: AuditResource;
   resourceId?: string;
   summary: string;
+  previousValue?: Record<string, unknown> | null;
+  newValue?: Record<string, unknown> | null;
 }
 
 /**
@@ -20,6 +22,8 @@ export async function logAdminAction({
   resource,
   resourceId = "",
   summary,
+  previousValue = null,
+  newValue = null,
 }: LogAdminActionParams): Promise<void> {
   try {
     const db = getAdminFirestore();
@@ -46,6 +50,8 @@ export async function logAdminAction({
       resource,
       resourceId,
       summary,
+      ...(previousValue !== null ? { previousValue } : {}),
+      ...(newValue !== null ? { newValue } : {}),
       createdAt: FieldValue.serverTimestamp(),
     });
   } catch (err) {

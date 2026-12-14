@@ -2,8 +2,10 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import {
   ADMIN_SESSION_COOKIE,
+  getAdminFirestore,
   verifyAdminSessionCookie,
 } from "@/lib/firebase/admin";
+import { checkRateLimit } from "@/lib/services/rate-limit.service";
 
 const USER_AGENT = "EtaamAdminDashboard/1.0 (+https://etaam.org)";
 
@@ -97,6 +99,21 @@ export async function GET(request: Request) {
   const admin = await verifyAdminSessionCookie(sessionCookie);
   if (!admin) {
     return NextResponse.json({ error: "غير مصرح لك بهذه العملية" }, { status: 401 });
+  }
+
+  const db = getAdminFirestore();
+  if (db) {
+    const rate = await checkRateLimit(db, {
+      operation: "search_requests",
+      subjectId: admin.uid,
+      isAnonymous: false,
+    });
+    if (!rate.allowed) {
+      return NextResponse.json(
+        { error: "تم تجاوز الحد المسموح لطلبات البحث الجغرافي." },
+        { status: 429, headers: { "Retry-After": String(rate.retryAfterSeconds) } }
+      );
+    }
   }
 
   const { searchParams } = new URL(request.url);

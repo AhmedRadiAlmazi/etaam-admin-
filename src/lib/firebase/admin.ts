@@ -1,4 +1,5 @@
 import { cert, getApps, initializeApp, type App } from "firebase-admin/app";
+import { getAppCheck } from "firebase-admin/app-check";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
 import { getMessaging } from "firebase-admin/messaging";
@@ -45,6 +46,77 @@ export function getAdminAuth() {
 export function getAdminMessaging() {
   const app = getAdminApp();
   return app ? getMessaging(app) : null;
+}
+
+export function getAdminAppCheck() {
+  const app = getAdminApp();
+  return app ? getAppCheck(app) : null;
+}
+
+export type AppCheckEnforcementMode = "monitor" | "enforce";
+
+export function getAppCheckEnforcementMode(): AppCheckEnforcementMode {
+  return process.env.APP_CHECK_ENFORCEMENT?.trim().toLowerCase() === "enforce"
+    ? "enforce"
+    : "monitor";
+}
+
+export interface AppCheckVerificationResult {
+  valid: boolean;
+  enforced: boolean;
+  allowed: boolean;
+  reason?: string;
+  appId?: string;
+}
+
+/**
+ * Verifies the `X-Firebase-AppCheck` header using Firebase Admin App Check.
+ * Defaults to `monitor` mode so legitimate traffic is never broken before
+ * production attestation tokens are verified in Firebase Console.
+ */
+export async function verifyAppCheckHeader(
+  headerValue: string | null,
+  options?: { modeOverride?: AppCheckEnforcementMode }
+): Promise<AppCheckVerificationResult> {
+  const mode = options?.modeOverride ?? getAppCheckEnforcementMode();
+  const enforced = mode === "enforce";
+  const token = headerValue?.trim() ?? "";
+
+  if (!token) {
+    return {
+      valid: false,
+      enforced,
+      allowed: !enforced,
+      reason: "missing_app_check_token",
+    };
+  }
+
+  const appCheck = getAdminAppCheck();
+  if (!appCheck) {
+    return {
+      valid: false,
+      enforced,
+      allowed: !enforced,
+      reason: "app_check_not_configured",
+    };
+  }
+
+  try {
+    const verified = await appCheck.verifyToken(token);
+    return {
+      valid: true,
+      enforced,
+      allowed: true,
+      appId: verified.appId,
+    };
+  } catch {
+    return {
+      valid: false,
+      enforced,
+      allowed: !enforced,
+      reason: "invalid_app_check_token",
+    };
+  }
 }
 
 export async function getActiveAdminRole(

@@ -15,10 +15,14 @@ import {
   type AuditAction,
   type AuditLogRecord,
   type AuditResource,
+  type BackgroundJobRecord,
+  type BackgroundJobStatus,
+  type BackgroundJobType,
   type BannerRecord,
   type BinRecord,
   type DeviceRecord,
   type DonorSummaryRecord,
+  type ExpiryPolicySource,
   type FeatureAccessMap,
   type FeatureKey,
   type FoodCategoryRecord,
@@ -181,6 +185,7 @@ async function fetchCategoriesUncached(): Promise<FoodCategoryRecord[]> {
       icon: String(d.icon ?? "restaurant"),
       requiresCooling: Boolean(d.requiresCooling),
       defaultExpiryMinutes: Number(d.defaultExpiryMinutes ?? 240),
+      expiryPolicyEnabled: d.expiryPolicyEnabled !== false,
       safetyGuidelinesAr: String(d.safetyGuidelinesAr ?? ""),
       sortOrder: Number(d.sortOrder ?? 99),
       isActive: Boolean(d.isActive),
@@ -227,7 +232,23 @@ export async function listRecentFoodItems(
       status: d.status ?? "pending_deposit",
       preparedAt: d.preparedAt?.toDate?.()?.toISOString() ?? "",
       publishedAt: d.publishedAt?.toDate?.()?.toISOString() ?? "",
+      depositedAt: d.depositedAt?.toDate?.()?.toISOString() ?? "",
       expiresAt: d.expiresAt?.toDate?.()?.toISOString() ?? "",
+      expiredAt: d.expiredAt?.toDate?.()?.toISOString() ?? "",
+      customExpiryMinutes:
+        typeof d.customExpiryMinutes === "number" && Number.isFinite(d.customExpiryMinutes)
+          ? d.customExpiryMinutes
+          : null,
+      appliedExpiryMinutes:
+        typeof d.appliedExpiryMinutes === "number" && Number.isFinite(d.appliedExpiryMinutes)
+          ? d.appliedExpiryMinutes
+          : null,
+      expiryPolicySource:
+        d.expiryPolicySource === "custom" ||
+        d.expiryPolicySource === "category" ||
+        d.expiryPolicySource === "system_default"
+          ? (d.expiryPolicySource as ExpiryPolicySource)
+          : undefined,
       reportCount: Number(d.reportCount ?? 0),
       donorUid: String(d.donorUid ?? ""),
       donorDeviceId: String(d.donorDeviceId ?? ""),
@@ -690,6 +711,12 @@ async function fetchAppSettingsUncached(): Promise<AppSettingsRecord | null> {
   return {
     searchRadiusKm: Number(d.searchRadiusKm ?? 5),
     maxPendingDepositMinutes: Number(d.maxPendingDepositMinutes ?? 60),
+    defaultFoodExpiryMinutes:
+      typeof d.defaultFoodExpiryMinutes === "number" &&
+      Number.isFinite(d.defaultFoodExpiryMinutes) &&
+      d.defaultFoodExpiryMinutes >= 15
+        ? Math.round(d.defaultFoodExpiryMinutes)
+        : 240,
     autoReportThreshold: Number(d.autoReportThreshold ?? 2),
     enableUserAccounts: Boolean(d.enableUserAccounts),
     maintenanceMode: Boolean(d.maintenanceMode),
@@ -765,9 +792,108 @@ export async function listAuditLogs(max = 150): Promise<AuditLogRecord[]> {
       resource: (d.resource as AuditResource) || "bin",
       resourceId: String(d.resourceId ?? ""),
       summary: String(d.summary ?? ""),
+      previousValue:
+        d.previousValue && typeof d.previousValue === "object"
+          ? (d.previousValue as Record<string, unknown>)
+          : null,
+      newValue:
+        d.newValue && typeof d.newValue === "object"
+          ? (d.newValue as Record<string, unknown>)
+          : null,
       createdAt: d.createdAt?.toDate?.()?.toISOString() ?? "",
     };
   });
+}
+
+export async function listBackgroundJobs(max = 100): Promise<BackgroundJobRecord[]> {
+  const db = getAdminFirestore();
+  if (!db) return [];
+
+  const snap = await db
+    .collection("background_jobs")
+    .orderBy("updatedAt", "desc")
+    .limit(max)
+    .get();
+
+  return snap.docs.map((doc) => {
+    const d = doc.data();
+    return {
+      id: doc.id,
+      type: d.type === "expiration" ? ("expiration" as BackgroundJobType) : ("notification" as BackgroundJobType),
+      dedupeKey: String(d.dedupeKey ?? doc.id),
+      status:
+        d.status === "succeeded" || d.status === "failed"
+          ? (d.status as BackgroundJobStatus)
+          : "pending",
+      attempts: Number(d.attempts ?? 0),
+      maxAttempts: Number(d.maxAttempts ?? 5),
+      lastError: String(d.lastError ?? ""),
+      foodItemId: typeof d.foodItemId === "string" ? d.foodItemId : null,
+      binId: typeof d.binId === "string" ? d.binId : null,
+      summary: String(d.summary ?? ""),
+      nextRetryAt: d.nextRetryAt?.toDate?.()?.toISOString() ?? null,
+      createdAt: d.createdAt?.toDate?.()?.toISOString() ?? "",
+      updatedAt: d.updatedAt?.toDate?.()?.toISOString() ?? "",
+    };
+  });
+}
+
+export interface SecurityEventRecord {
+  id: string;
+  eventType: string;
+  severity: "low" | "medium" | "high" | "critical";
+  uid: string | null;
+  isAnonymous: boolean;
+  operation: string;
+  reason: string;
+  metadata: Record<string, string | number | boolean | null>;
+  createdAt: string;
+}
+
+export async function listSecurityEvents(max = 100): Promise<SecurityEventRecord[]> {
+  const db = getAdminFirestore();
+  if (!db) return [];
+
+  const snap = await db
+    .collection("security_events")
+    .orderBy("createdAt", "desc")
+    .limit(max)
+    .get();
+
+  return snap.docs.map((doc) => {
+    const d = doc.data();
+    const sev =
+      d.severity === "low" ||
+      d.severity === "high" ||
+      d.severity === "critical"
+        ? d.severity
+        : "medium";
+    return {
+      id: doc.id,
+      eventType: String(d.eventType ?? "suspicious_activity"),
+      severity: sev,
+      uid: typeof d.uid === "string" ? d.uid : null,
+      isAnonymous: Boolean(d.isAnonymous),
+      operation: String(d.operation ?? ""),
+      reason: String(d.reason ?? ""),
+      metadata:
+        d.metadata && typeof d.metadata === "object"
+          ? (d.metadata as Record<string, string | number | boolean | null>)
+          : {},
+      createdAt: d.createdAt?.toDate?.()?.toISOString() ?? "",
+    };
+  });
+}
+
+export async function listExpirationAuditLogs(max = 100): Promise<AuditLogRecord[]> {
+  const all = await listAuditLogs(Math.max(max * 2, 200));
+  return all
+    .filter(
+      (log) =>
+        log.resource === "expiration" ||
+        (log.resource === "category" && log.previousValue !== null)
+    )
+    .slice(0, max);
 }
 
 export async function listSupportChats(max = 200): Promise<SupportChatRecord[]> {
