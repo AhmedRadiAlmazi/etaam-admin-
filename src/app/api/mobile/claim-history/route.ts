@@ -1,16 +1,25 @@
 import { NextResponse } from "next/server";
-import { FieldValue } from "firebase-admin/firestore";
 import {
   getAdminAuth,
   getAdminFirestore,
   verifyAppCheckHeader,
 } from "@/lib/firebase/admin";
+import { executeSecureOwnershipTransfer } from "@/lib/services/ownership-transfer.service";
 import { checkRateLimit } from "@/lib/services/rate-limit.service";
 import {
   extractHashedIp,
   logSecurityEvent,
 } from "@/lib/services/security-monitor.service";
 
+/**
+ * Cryptographically verified ownership transfer endpoint.
+ *
+ * - Authenticated account UID is ALWAYS extracted from `Authorization: Bearer <idToken>`.
+ * - When transferring listings from a previous anonymous session (e.g. `signInWithEmail`),
+ *   the client must provide `anonymousIdToken`, which is cryptographically verified via
+ *   `adminAuth.verifyIdToken(anonymousIdToken)` (never trusting raw `previousAnonymousUid`
+ *   or unverified `deviceId` strings).
+ */
 export async function POST(request: Request) {
   const authHeader = request.headers.get("authorization");
   if (!authHeader?.startsWith("Bearer ")) {
@@ -92,43 +101,50 @@ export async function POST(request: Request) {
 
   const deviceId =
     typeof body.deviceId === "string" ? body.deviceId.trim().slice(0, 128) : "";
-  const legacyDeviceId =
-    typeof body.legacyDeviceId === "string"
-      ? body.legacyDeviceId.trim().slice(0, 128)
-      : "";
-  const previousAnonymousUid =
-    typeof body.previousAnonymousUid === "string"
-      ? body.previousAnonymousUid.trim().slice(0, 128)
-      : "";
   const requestedName =
     typeof body.displayName === "string"
       ? body.displayName.trim().slice(0, 80)
       : "";
+  const anonymousIdToken =
+    typeof body.anonymousIdToken === "string" ? body.anonymousIdToken.trim() : "";
 
-  const verifiedUid = decoded.uid;
-
-  // Reject history attribution if this device or account is currently banned
-  const nowMs = Date.now();
-  const isDocBanned = (data: FirebaseFirestore.DocumentData | undefined): boolean => {
-    if (!data) return false;
-    if (data.isBanned === true) return true;
-    const until = data.bannedUntil;
-    if (until && typeof until.toMillis === "function") {
-      return until.toMillis() > nowMs;
+  // Cryptographically verify optional anonymousIdToken to prove live possession of U_anon
+  let verifiedAnonymousUid: string | null = null;
+  if (anonymousIdToken) {
+    try {
+      const anonDecoded = await adminAuth.verifyIdToken(anonymousIdToken);
+      if (anonDecoded.firebase?.sign_in_provider === "anonymous") {
+        verifiedAnonymousUid = anonDecoded.uid;
+      } else {
+        await logSecurityEvent(db, {
+          eventType: "unauthorized_access",
+          severity: "high",
+          uid: decoded.uid,
+          isAnonymous: false,
+          operation: "ownership_transfer",
+          reason: "non_anonymous_token_supplied_as_anonymous_proof",
+          metadata: { ipHash: hashedIp },
+        });
+        return NextResponse.json(
+          { error: "رمز إثبات الجلسة المجهولة غير صالح." },
+          { status: 403 }
+        );
+      }
+    } catch {
+      await logSecurityEvent(db, {
+        eventType: "unauthorized_access",
+        severity: "high",
+        uid: decoded.uid,
+        isAnonymous: false,
+        operation: "ownership_transfer",
+        reason: "invalid_anonymous_proof_token",
+        metadata: { ipHash: hashedIp },
+      });
+      return NextResponse.json(
+        { error: "رمز إثبات الجلسة المجهولة غير صالح أو منتهي الصلاحية." },
+        { status: 403 }
+      );
     }
-    return false;
-  };
-
-  const [deviceSnap, userSnap] = await Promise.all([
-    deviceId ? db.collection("devices").doc(deviceId).get() : Promise.resolve(null),
-    db.collection("users").doc(verifiedUid).get(),
-  ]);
-
-  if (isDocBanned(deviceSnap?.data()) || isDocBanned(userSnap.data())) {
-    return NextResponse.json(
-      { error: "هذا الجهاز أو الحساب محظور حالياً لمخالفة سياسات إطعام." },
-      { status: 403 }
-    );
   }
 
   const verifiedEmail =
@@ -138,154 +154,27 @@ export async function POST(request: Request) {
     (typeof decoded.name === "string" ? decoded.name.trim() : "") ||
     (verifiedEmail ? verifiedEmail.split("@")[0] : "");
 
-  // Security: Only trust `deviceId` if that device document does not yet exist
-  // OR is already bound to this verified UID (prevents device/history hijacking).
-  const existingDeviceOwnerUid =
-    typeof deviceSnap?.data()?.uid === "string"
-      ? (deviceSnap?.data()?.uid as string)
-      : "";
-  const isDeviceOwnedByOther =
-    Boolean(existingDeviceOwnerUid) && existingDeviceOwnerUid !== verifiedUid;
+  const result = await executeSecureOwnershipTransfer(db, {
+    verifiedUid: decoded.uid,
+    verifiedEmail,
+    displayName: resolvedDisplayName,
+    verifiedAnonymousUid,
+    deviceId,
+    hashedIp,
+  });
 
-  if (isDeviceOwnedByOther) {
-    await logSecurityEvent(db, {
-      eventType: "unauthorized_access",
-      severity: "high",
-      uid: verifiedUid,
-      isAnonymous: false,
-      operation: "claim_history",
-      reason: "attempted_foreign_device_history_claim",
-      metadata: { ipHash: hashedIp },
-    });
-  }
-
-  // Only attribute items owned by the verified UID (from Firebase linkWithCredential)
-  // or from a device already verified to belong to this UID.
-  const queries = [
-    db
-      .collection("food_items")
-      .where("donorUid", "==", verifiedUid)
-      .limit(100)
-      .get(),
-  ];
-
-  if (deviceId && !isDeviceOwnedByOther && existingDeviceOwnerUid === verifiedUid) {
-    queries.push(
-      db
-        .collection("food_items")
-        .where("donorDeviceId", "==", deviceId)
-        .limit(100)
-        .get()
+  if (!result.ok) {
+    return NextResponse.json(
+      { error: result.error ?? "تعذر نقل الملكية." },
+      { status: result.statusCode }
     );
   }
-
-  void legacyDeviceId;
-  void previousAnonymousUid;
-
-  const snapshots = await Promise.all(queries);
-  const candidateDocs = new Map<
-    string,
-    FirebaseFirestore.QueryDocumentSnapshot
-  >();
-  for (const snap of snapshots) {
-    for (const doc of snap.docs) {
-      candidateDocs.set(doc.id, doc);
-    }
-  }
-
-  const batch = db.batch();
-  let attributedCount = 0;
-  let totalUserMeals = 0;
-
-  for (const doc of candidateDocs.values()) {
-    const data = doc.data();
-    const alreadyOwnedByOtherVerifiedAccount =
-      data.donorHasAccount === true &&
-      typeof data.donorUid === "string" &&
-      data.donorUid.length > 0 &&
-      data.donorUid !== verifiedUid;
-
-    if (alreadyOwnedByOtherVerifiedAccount) {
-      continue;
-    }
-
-    totalUserMeals += 1;
-
-    const needsAttribution =
-      data.donorUid !== verifiedUid ||
-      data.donorHasAccount !== true ||
-      (verifiedEmail && data.donorEmail !== verifiedEmail) ||
-      (resolvedDisplayName && !data.donorDisplayName);
-
-    if (needsAttribution) {
-      attributedCount += 1;
-      batch.update(doc.ref, {
-        donorUid: verifiedUid,
-        donorHasAccount: true,
-        ...(deviceId ? { donorDeviceId: deviceId } : {}),
-        ...(verifiedEmail ? { donorEmail: verifiedEmail } : {}),
-        ...(resolvedDisplayName ? { donorDisplayName: resolvedDisplayName } : {}),
-        attributedAt: FieldValue.serverTimestamp(),
-        updatedAt: FieldValue.serverTimestamp(),
-      });
-    }
-  }
-
-  // Sync device & verified user profile documents (never overwrite another user's device)
-  if (deviceId && !isDeviceOwnedByOther) {
-    batch.set(
-      db.collection("devices").doc(deviceId),
-      {
-        deviceId,
-        uid: verifiedUid,
-        hasAccount: true,
-        ...(verifiedEmail ? { email: verifiedEmail } : {}),
-        ...(resolvedDisplayName ? { donorDisplayName: resolvedDisplayName } : {}),
-        publishedCount: totalUserMeals,
-        lastActiveAt: FieldValue.serverTimestamp(),
-      },
-      { merge: true }
-    );
-
-    // If this hw_ device already started a guest support chat, link their registered identity
-    const supportChatRef = db.collection("support_chats").doc(deviceId);
-    const supportChatSnap = await supportChatRef.get();
-    if (supportChatSnap.exists) {
-      batch.set(
-        supportChatRef,
-        {
-          deviceId,
-          userUid: verifiedUid,
-          hasAccount: true,
-          ...(verifiedEmail ? { userEmail: verifiedEmail } : {}),
-          ...(resolvedDisplayName ? { userDisplayName: resolvedDisplayName } : {}),
-          updatedAt: FieldValue.serverTimestamp(),
-        },
-        { merge: true }
-      );
-    }
-  }
-
-  batch.set(
-    db.collection("users").doc(verifiedUid),
-    {
-      uid: verifiedUid,
-      isAnonymous: false,
-      ...(verifiedEmail ? { email: verifiedEmail } : {}),
-      ...(resolvedDisplayName ? { displayName: resolvedDisplayName } : {}),
-      ...(deviceId ? { lastDeviceId: deviceId } : {}),
-      publishedCount: totalUserMeals,
-      lastActiveAt: FieldValue.serverTimestamp(),
-    },
-    { merge: true }
-  );
-
-  await batch.commit();
 
   return NextResponse.json({
     ok: true,
-    uid: verifiedUid,
-    attributedCount,
-    totalUserMeals,
+    uid: result.uid,
+    attributedCount: result.attributedCount,
+    totalUserMeals: result.totalUserMeals,
+    transferStatus: result.transferStatus,
   });
 }
