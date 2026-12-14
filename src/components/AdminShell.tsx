@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { signOut } from "firebase/auth";
+import { adminFetch } from "@/lib/utils/admin-fetch";
 import {
   LayoutDashboard,
   MapPin,
@@ -53,11 +54,18 @@ const GOVERNANCE_NAV = [
 
 const DOCK_ITEMS = [
   { href: "/dashboard", label: "الرئيسية", icon: LayoutDashboard },
-  { href: "/bins", label: "الحاويات", icon: MapPin },
+  { href: "/support", label: "الدعم", icon: Headphones },
   { href: "/food", label: "الإعلانات", icon: UtensilsCrossed },
   { href: "/reports", label: "البلاغات", icon: Flag },
   { href: "/notifications", label: "الإشعارات", icon: Bell },
 ];
+
+const SEEN_COUNTS_STORAGE_KEY = "etaam_admin_seen_counts_v1";
+
+interface SidebarBadgesResponse {
+  persistent: Record<string, number>;
+  totals: Record<string, number>;
+}
 
 export function AdminLayoutShell({
   children,
@@ -68,6 +76,106 @@ export function AdminLayoutShell({
   const router = useRouter();
   const { user } = useAdminAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [persistentBadges, setPersistentBadges] = useState<Record<string, number>>({});
+  const [activityTotals, setActivityTotals] = useState<Record<string, number>>({});
+  const [seenTotals, setSeenTotals] = useState<Record<string, number>>({});
+
+  const persistSeenTotals = useCallback((next: Record<string, number>) => {
+    setSeenTotals(next);
+    try {
+      localStorage.setItem(SEEN_COUNTS_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // ignore storage quota issues
+    }
+  }, []);
+
+  const fetchBadges = useCallback(async () => {
+    if (!user) return;
+    try {
+      const data = await adminFetch<SidebarBadgesResponse>("/api/sidebar-badges");
+      if (data?.persistent) {
+        setPersistentBadges(data.persistent);
+      }
+      if (data?.totals) {
+        setActivityTotals(data.totals);
+        setSeenTotals((prev) => {
+          let stored: Record<string, number> = prev;
+          if (Object.keys(stored).length === 0) {
+            try {
+              const raw = localStorage.getItem(SEEN_COUNTS_STORAGE_KEY);
+              if (raw) stored = JSON.parse(raw) as Record<string, number>;
+            } catch {
+              stored = {};
+            }
+          }
+          // First-time baseline: treat current totals as already seen so only NEW changes alert
+          if (Object.keys(stored).length === 0) {
+            try {
+              localStorage.setItem(
+                SEEN_COUNTS_STORAGE_KEY,
+                JSON.stringify(data.totals)
+              );
+            } catch {
+              // ignore
+            }
+            return data.totals;
+          }
+          // If admin is currently on a tracked page, keep it marked as seen
+          if (pathname && typeof data.totals[pathname] === "number") {
+            const updated = { ...stored, [pathname]: data.totals[pathname] };
+            try {
+              localStorage.setItem(
+                SEEN_COUNTS_STORAGE_KEY,
+                JSON.stringify(updated)
+              );
+            } catch {
+              // ignore
+            }
+            return updated;
+          }
+          return stored;
+        });
+      }
+    } catch {
+      // silent background polling
+    }
+  }, [user, pathname]);
+
+  useEffect(() => {
+    if (!user) return;
+    fetchBadges();
+    const timer = setInterval(fetchBadges, 8000);
+    return () => clearInterval(timer);
+  }, [user, fetchBadges]);
+
+  // Clear change indicator as soon as admin opens that page
+  useEffect(() => {
+    if (!pathname) return;
+    const currentTotal = activityTotals[pathname];
+    if (typeof currentTotal === "number" && seenTotals[pathname] !== currentTotal) {
+      persistSeenTotals({ ...seenTotals, [pathname]: currentTotal });
+    }
+  }, [pathname, activityTotals, seenTotals, persistSeenTotals]);
+
+  const badgeCountByHref = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const [href, count] of Object.entries(persistentBadges)) {
+      if (count > 0) map[href] = count;
+    }
+    for (const [href, total] of Object.entries(activityTotals)) {
+      if (href === pathname) continue;
+      const seen = seenTotals[href];
+      if (typeof seen === "number" && total > seen) {
+        map[href] = (map[href] ?? 0) + (total - seen);
+      }
+    }
+    return map;
+  }, [persistentBadges, activityTotals, seenTotals, pathname]);
+
+  const hasAnySidebarAlert = useMemo(
+    () => Object.values(badgeCountByHref).some((n) => n > 0),
+    [badgeCountByHref]
+  );
 
   async function handleSignOut() {
     await fetch("/api/auth/session", { method: "DELETE" });
@@ -86,6 +194,7 @@ export function AdminLayoutShell({
       {items.map((item) => {
         const Icon = item.icon;
         const active = pathname === item.href;
+        const badgeCount = badgeCountByHref[item.href] ?? 0;
         return (
           <Link
             key={item.href}
@@ -104,7 +213,15 @@ export function AdminLayoutShell({
                   : "text-etaam-ink-muted/85 group-hover:text-etaam-primary"
               }`}
             />
-            <span className="relative z-10">{item.label}</span>
+            <span className="relative z-10 flex-1">{item.label}</span>
+            {badgeCount > 0 ? (
+              <span className="relative z-10 inline-flex items-center gap-1 shrink-0">
+                <span className="h-2 w-2 rounded-full bg-red-500 animate-ping absolute right-0 opacity-75" />
+                <span className="relative min-w-[20px] h-5 px-1.5 rounded-full bg-red-600 text-white text-[10px] font-extrabold flex items-center justify-center shadow-sm">
+                  {badgeCount > 99 ? "99+" : badgeCount}
+                </span>
+              </span>
+            ) : null}
           </Link>
         );
       })}
@@ -219,9 +336,12 @@ export function AdminLayoutShell({
               type="button"
               onClick={() => setMobileOpen(true)}
               aria-label="فتح القائمة"
-              className="p-2.5 rounded-xl border border-etaam-border bg-etaam-surface text-etaam-ink hover:bg-etaam-soft"
+              className="relative p-2.5 rounded-xl border border-etaam-border bg-etaam-surface text-etaam-ink hover:bg-etaam-soft"
             >
               <Menu className="h-5 w-5" />
+              {hasAnySidebarAlert ? (
+                <span className="absolute -top-1 -left-1 h-3 w-3 rounded-full bg-red-600 ring-2 ring-white dark:ring-slate-900" />
+              ) : null}
             </button>
           </div>
         </header>
@@ -236,6 +356,7 @@ export function AdminLayoutShell({
             {DOCK_ITEMS.map((item) => {
               const Icon = item.icon;
               const active = pathname === item.href;
+              const badgeCount = badgeCountByHref[item.href] ?? 0;
               return (
                 <Link
                   key={item.href}
@@ -249,6 +370,11 @@ export function AdminLayoutShell({
                 >
                   <Icon className="h-4 w-4 shrink-0" />
                   <span className="hidden sm:inline">{item.label}</span>
+                  {badgeCount > 0 ? (
+                    <span className="absolute -top-1.5 -left-1 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-extrabold flex items-center justify-center ring-2 ring-white dark:ring-slate-900">
+                      {badgeCount > 99 ? "99+" : badgeCount}
+                    </span>
+                  ) : null}
                 </Link>
               );
             })}

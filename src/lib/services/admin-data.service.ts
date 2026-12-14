@@ -251,10 +251,10 @@ export async function listDevices(options?: {
     db.collection("devices").orderBy("lastActiveAt", "desc").limit(300).get(),
     includeFoodStats
       ? db
-          .collection("food_items")
-          .select("status", "donorUid", "donorDeviceId")
-          .limit(500)
-          .get()
+        .collection("food_items")
+        .select("status", "donorUid", "donorDeviceId")
+        .limit(500)
+        .get()
       : Promise.resolve(null),
   ]);
 
@@ -278,9 +278,10 @@ export async function listDevices(options?: {
     }
   }
 
-  return snap.docs.map((doc) => {
+  const rawRecords: DeviceRecord[] = snap.docs.map((doc) => {
     const d = doc.data();
     const uid = String(d.uid ?? "");
+    const email = String(d.email ?? "").trim();
     const byUid = uid ? countByKey.get(`u:${uid}`) : undefined;
     const byDev = countByKey.get(`d:${doc.id}`);
     const publishedCount = Math.max(
@@ -293,12 +294,12 @@ export async function listDevices(options?: {
     return {
       deviceId: doc.id,
       uid,
-      email: String(d.email ?? ""),
+      email,
       deviceModel: String(d.deviceModel ?? ""),
-      hasAccount: Boolean(d.hasAccount),
+      hasAccount: Boolean(d.hasAccount) || email.length > 0,
       platform: String(d.platform ?? "other"),
       notificationsEnabled: Boolean(d.notificationsEnabled),
-      donorDisplayName: String(d.donorDisplayName ?? ""),
+      donorDisplayName: String(d.donorDisplayName ?? "").trim(),
       lastKnownGeohash5: d.lastKnownGeohash5
         ? String(d.lastKnownGeohash5)
         : null,
@@ -311,6 +312,101 @@ export async function listDevices(options?: {
       banReason: String(d.banReason ?? ""),
     };
   });
+
+  // Deduplicate rows by account email or verified UID so the same user
+  // appears ONCE in the Users table, with all their devices/sessions inside linkedDevices.
+  const grouped = new Map<string, DeviceRecord>();
+  const nowMs = Date.now();
+
+  const isBannedRecord = (r: DeviceRecord): boolean => {
+    if (r.isBanned) return true;
+    if (r.bannedUntil) {
+      const ts = new Date(r.bannedUntil).getTime();
+      if (!Number.isNaN(ts) && ts > nowMs) return true;
+    }
+    return false;
+  };
+
+  for (const rec of rawRecords) {
+    const groupKey = rec.email
+      ? `email:${rec.email.toLowerCase()}`
+      : rec.hasAccount && rec.uid
+        ? `uid:${rec.uid}`
+        : `dev:${rec.deviceId}`;
+
+    const sessionEntry = {
+      deviceId: rec.deviceId,
+      uid: rec.uid,
+      deviceModel: rec.deviceModel,
+      platform: rec.platform,
+      hasAccount: rec.hasAccount,
+      firstInstalledAt: rec.firstInstalledAt,
+      lastActiveAt: rec.lastActiveAt,
+    };
+
+    const existing = grouped.get(groupKey);
+    if (!existing) {
+      grouped.set(groupKey, {
+        ...rec,
+        linkedDevices: [sessionEntry],
+      });
+      continue;
+    }
+
+    existing.linkedDevices = [...(existing.linkedDevices ?? []), sessionEntry];
+
+    // Prefer hardware-bound device ID (hw_...) as primary if available
+    if (
+      !existing.deviceId.startsWith("hw_") &&
+      rec.deviceId.startsWith("hw_")
+    ) {
+      existing.deviceId = rec.deviceId;
+      if (rec.deviceModel) existing.deviceModel = rec.deviceModel;
+    }
+
+    if (!existing.donorDisplayName && rec.donorDisplayName) {
+      existing.donorDisplayName = rec.donorDisplayName;
+    }
+    if (!existing.email && rec.email) {
+      existing.email = rec.email;
+    }
+    if (!existing.deviceModel && rec.deviceModel) {
+      existing.deviceModel = rec.deviceModel;
+    }
+    if (!existing.uid && rec.uid) {
+      existing.uid = rec.uid;
+    }
+    existing.hasAccount = existing.hasAccount || rec.hasAccount;
+    existing.publishedCount = Math.max(
+      existing.publishedCount,
+      rec.publishedCount
+    );
+    existing.claimedCount = Math.max(existing.claimedCount, rec.claimedCount);
+
+    if (
+      rec.lastActiveAt &&
+      (!existing.lastActiveAt || rec.lastActiveAt > existing.lastActiveAt)
+    ) {
+      existing.lastActiveAt = rec.lastActiveAt;
+    }
+    if (
+      rec.firstInstalledAt &&
+      (!existing.firstInstalledAt ||
+        rec.firstInstalledAt < existing.firstInstalledAt)
+    ) {
+      existing.firstInstalledAt = rec.firstInstalledAt;
+    }
+
+    if (isBannedRecord(rec) && !isBannedRecord(existing)) {
+      existing.isBanned = rec.isBanned;
+      existing.bannedUntil = rec.bannedUntil;
+      existing.banReason = rec.banReason;
+    }
+  }
+
+  return Array.from(grouped.values()).sort((a, b) =>
+    (b.lastActiveAt || "").localeCompare(a.lastActiveAt || "")
+  );
 }
 
 export async function listFoodRatings(): Promise<FoodRatingRecord[]> {
@@ -573,7 +669,7 @@ async function fetchAppSettingsUncached(): Promise<AppSettingsRecord | null> {
         : DEFAULT_SUPPORT_SETTINGS.enabled,
     disabledMessageAr:
       typeof rawSupport.disabledMessageAr === "string" &&
-      rawSupport.disabledMessageAr.trim()
+        rawSupport.disabledMessageAr.trim()
         ? rawSupport.disabledMessageAr.trim()
         : DEFAULT_SUPPORT_SETTINGS.disabledMessageAr,
     allowGuestMessages:
@@ -586,7 +682,7 @@ async function fetchAppSettingsUncached(): Promise<AppSettingsRecord | null> {
         : DEFAULT_SUPPORT_SETTINGS.guestMessageLimit,
     welcomeMessageAr:
       typeof rawSupport.welcomeMessageAr === "string" &&
-      rawSupport.welcomeMessageAr.trim()
+        rawSupport.welcomeMessageAr.trim()
         ? rawSupport.welcomeMessageAr.trim()
         : DEFAULT_SUPPORT_SETTINGS.welcomeMessageAr,
   };

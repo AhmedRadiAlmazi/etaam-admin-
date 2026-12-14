@@ -19,6 +19,8 @@ import {
   Trash2,
   Ban,
   ShieldAlert,
+  Activity,
+  Clock,
 } from "lucide-react";
 import {
   FOOD_STATUS_LABELS_AR,
@@ -41,6 +43,52 @@ function formatShortDate(iso: string): string {
     hour: "2-digit",
     minute: "2-digit",
   });
+}
+
+function getUserActivityMeta(iso: string): {
+  label: string;
+  relative: string;
+  tone: "online" | "today" | "offline";
+} {
+  if (!iso) {
+    return { label: "غير نشط", relative: "لا يوجد دخول مسجل", tone: "offline" };
+  }
+  const ts = new Date(iso).getTime();
+  if (Number.isNaN(ts)) {
+    return { label: "غير نشط", relative: "—", tone: "offline" };
+  }
+  const diffMs = Math.max(0, Date.now() - ts);
+  const diffMins = Math.floor(diffMs / 60000);
+  const diffHours = Math.floor(diffMins / 60);
+  const diffDays = Math.floor(diffHours / 24);
+
+  let relative: string;
+  if (diffMins < 2) {
+    relative = "الآن";
+  } else if (diffMins < 60) {
+    relative = `قبل ${diffMins} دقيقة`;
+  } else if (diffHours < 24) {
+    relative =
+      diffHours === 1
+        ? "قبل ساعة"
+        : diffHours === 2
+          ? "قبل ساعتين"
+          : `قبل ${diffHours} ساعات`;
+  } else if (diffDays === 1) {
+    relative = "أمس";
+  } else if (diffDays === 2) {
+    relative = "قبل يومين";
+  } else {
+    relative = `قبل ${diffDays} أيام`;
+  }
+
+  if (diffMins <= 15) {
+    return { label: "نشط الآن", relative, tone: "online" };
+  }
+  if (diffHours < 24) {
+    return { label: "نشط اليوم", relative, tone: "today" };
+  }
+  return { label: "غير نشط", relative, tone: "offline" };
 }
 
 export function UsersManager({
@@ -96,6 +144,7 @@ export function UsersManager({
         method: "POST",
         body: JSON.stringify({
           deviceId: banDeviceTarget.deviceId,
+          deviceIds: (banDeviceTarget.linkedDevices ?? []).map((d) => d.deviceId),
           uid: banDeviceTarget.uid,
           action: "ban",
           durationHours: banDurationHours,
@@ -134,6 +183,7 @@ export function UsersManager({
         method: "POST",
         body: JSON.stringify({
           deviceId: dev.deviceId,
+          deviceIds: (dev.linkedDevices ?? []).map((d) => d.deviceId),
           uid: dev.uid,
           action: "unban",
         }),
@@ -471,12 +521,12 @@ export function UsersManager({
               <table className="w-full text-sm text-right">
                 <thead className="bg-etaam-soft/60 border-b border-etaam-border text-xs font-semibold text-etaam-ink-muted">
                   <tr>
-                    <th className="py-3.5 px-5">معرف الجهاز / المستخدم</th>
+                    <th className="py-3.5 px-5">المستخدم / الجهاز</th>
                     <th className="py-3.5 px-4">النظام</th>
                     <th className="py-3.5 px-4">حالة الحساب</th>
+                    <th className="py-3.5 px-4">حالة النشاط وآخر دخول</th>
                     <th className="py-3.5 px-4">المساهمات</th>
-                    <th className="py-3.5 px-4">آخر نشاط</th>
-                    <th className="py-3.5 px-5">سجل الأطعمة</th>
+                    <th className="py-3.5 px-5">الإجراءات وسجل النشاط</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-etaam-border/60">
@@ -523,6 +573,41 @@ export function UsersManager({
                           ) : null}
                         </div>
                       </td>
+                      <td className="py-3.5 px-4">
+                        {(() => {
+                          const activity = getUserActivityMeta(dev.lastActiveAt);
+                          return (
+                            <div className="space-y-1">
+                              <span
+                                className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                                  activity.tone === "online"
+                                    ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                                    : activity.tone === "today"
+                                      ? "bg-etaam-amber-light text-etaam-amber"
+                                      : "bg-etaam-soft text-etaam-ink-muted"
+                                }`}
+                              >
+                                <span
+                                  className={`h-2 w-2 rounded-full ${
+                                    activity.tone === "online"
+                                      ? "bg-emerald-500 animate-pulse"
+                                      : activity.tone === "today"
+                                        ? "bg-etaam-amber"
+                                        : "bg-etaam-ink-muted/60"
+                                  }`}
+                                />
+                                {activity.label}
+                              </span>
+                              <p className="text-[11px] font-semibold text-etaam-ink tabular-nums">
+                                {activity.relative}
+                              </p>
+                              <p className="text-[10.5px] text-etaam-ink-muted tabular-nums">
+                                {formatShortDate(dev.lastActiveAt)}
+                              </p>
+                            </div>
+                          );
+                        })()}
+                      </td>
                       <td className="py-3.5 px-4 text-xs tabular-nums">
                         <span className="font-bold text-etaam-ink">
                           {dev.publishedCount} وجبة
@@ -533,9 +618,6 @@ export function UsersManager({
                           </span>
                         ) : null}
                       </td>
-                      <td className="py-3.5 px-4 text-xs text-etaam-ink-muted tabular-nums">
-                        {formatShortDate(dev.lastActiveAt)}
-                      </td>
                       <td className="py-3.5 px-5">
                         <div className="flex flex-wrap items-center gap-2">
                           <button
@@ -543,8 +625,13 @@ export function UsersManager({
                             onClick={() => handleOpenHistory(dev)}
                             className="inline-flex items-center gap-1.5 rounded-xl border border-etaam-border bg-etaam-surface hover:bg-etaam-soft px-3 py-1.5 text-xs font-bold text-etaam-ink transition-colors"
                           >
-                            <UtensilsCrossed className="h-3.5 w-3.5 text-etaam-primary" />
-                            <span>الأطعمة</span>
+                            <Activity className="h-3.5 w-3.5 text-etaam-primary" />
+                            <span>
+                              سجل النشاط
+                              {(dev.linkedDevices?.length ?? 0) > 1
+                                ? ` (${dev.linkedDevices!.length})`
+                                : ""}
+                            </span>
                           </button>
                           {isDeviceCurrentlyBanned(dev) ? (
                             <button
@@ -688,7 +775,7 @@ export function UsersManager({
                 <div className="flex items-center justify-between gap-3 px-6 py-4 border-b border-etaam-border">
                   <div>
                     <h3 className="font-display font-extrabold text-base text-etaam-ink">
-                      مساهمات{" "}
+                      سجل نشاط{" "}
                       {historyDevice.donorDisplayName ||
                         historyDevice.email ||
                         `الجهاز #${historyDevice.deviceId.slice(0, 8)}`}
@@ -697,6 +784,9 @@ export function UsersManager({
                       {historyDevice.hasAccount
                         ? `حساب موثّق${historyDevice.email ? ` • ${historyDevice.email}` : ""}`
                         : "جهاز زائر — ستتوثق مساهماته تلقائياً عند تسجيل الدخول"}
+                      {historyDevice.lastActiveAt
+                        ? ` • آخر دخول: ${formatShortDate(historyDevice.lastActiveAt)}`
+                        : ""}
                     </p>
                   </div>
                   <button
@@ -708,7 +798,65 @@ export function UsersManager({
                   </button>
                 </div>
 
-                <div className="p-5 overflow-y-auto space-y-3">
+                <div className="p-5 overflow-y-auto space-y-5">
+                  {/* Linked Devices / Login Sessions Activity Log */}
+                  {(historyDevice.linkedDevices?.length ?? 0) > 0 ? (
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between">
+                        <h4 className="text-xs font-extrabold text-etaam-ink flex items-center gap-1.5">
+                          <Clock className="h-3.5 w-3.5 text-etaam-primary" />
+                          <span>
+                            سجل الأجهزة والدخول ({historyDevice.linkedDevices!.length})
+                          </span>
+                        </h4>
+                      </div>
+                      <div className="space-y-2">
+                        {historyDevice.linkedDevices!.map((sess) => {
+                          const act = getUserActivityMeta(sess.lastActiveAt);
+                          return (
+                            <div
+                              key={sess.deviceId}
+                              className="rounded-xl border border-etaam-border bg-etaam-canvas/40 px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs"
+                            >
+                              <div className="min-w-0">
+                                <p className="font-mono font-bold text-etaam-ink truncate">
+                                  #{sess.deviceId.slice(0, 12)}
+                                  {sess.deviceModel ? ` • ${sess.deviceModel}` : ""}
+                                </p>
+                                <p className="text-[11px] text-etaam-ink-muted mt-0.5">
+                                  {sess.platform.toUpperCase()} •{" "}
+                                  {sess.hasAccount ? "دخول بحساب" : "جلسة زائر"}
+                                </p>
+                              </div>
+                              <div className="text-left shrink-0 tabular-nums">
+                                <span
+                                  className={`inline-block px-2 py-0.5 rounded-full text-[10.5px] font-bold ${
+                                    act.tone === "online"
+                                      ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                                      : act.tone === "today"
+                                        ? "bg-etaam-amber-light text-etaam-amber"
+                                        : "bg-etaam-soft text-etaam-ink-muted"
+                                  }`}
+                                >
+                                  {act.label} ({act.relative})
+                                </span>
+                                <p className="text-[10.5px] text-etaam-ink-muted mt-0.5">
+                                  {formatShortDate(sess.lastActiveAt)}
+                                </p>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ) : null}
+
+                  {/* Published Food History */}
+                  <div className="space-y-2.5">
+                    <h4 className="text-xs font-extrabold text-etaam-ink flex items-center gap-1.5">
+                      <UtensilsCrossed className="h-3.5 w-3.5 text-etaam-primary" />
+                      <span>سجل الأطعمة المنشورة</span>
+                    </h4>
                   {historyLoading ? (
                     <div className="py-12 flex items-center justify-center gap-2 text-sm text-etaam-ink-muted">
                       <Loader2 className="h-5 w-5 animate-spin text-etaam-primary" />
@@ -746,6 +894,7 @@ export function UsersManager({
                       </div>
                     ))
                   )}
+                  </div>
                 </div>
               </div>
             </div>

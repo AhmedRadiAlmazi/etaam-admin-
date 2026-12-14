@@ -61,6 +61,16 @@ export interface FoodItemRecord {
   averageRating: number;
 }
 
+export interface DeviceSessionRecord {
+  deviceId: string;
+  uid: string;
+  deviceModel: string;
+  platform: string;
+  hasAccount: boolean;
+  firstInstalledAt: string;
+  lastActiveAt: string;
+}
+
 export interface DeviceRecord {
   deviceId: string;
   uid: string;
@@ -78,6 +88,7 @@ export interface DeviceRecord {
   isBanned?: boolean;
   bannedUntil?: string | null;
   banReason?: string;
+  linkedDevices?: DeviceSessionRecord[];
 }
 
 export interface FoodRatingRecord {

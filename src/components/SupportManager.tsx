@@ -17,6 +17,9 @@ import {
   UserCheck,
   UserX,
   Settings,
+  X,
+  Download,
+  ZoomIn,
 } from "lucide-react";
 import type {
   SupportChatRecord,
@@ -91,6 +94,7 @@ export function SupportManager({
   const [filter, setFilter] = useState<FilterTab>("all");
   const [error, setError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState(false);
+  const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
@@ -123,7 +127,10 @@ export function SupportManager({
         }>(
           `/api/support/${encodeURIComponent(chatId)}${markRead ? "?markRead=1" : ""}`
         );
-        setMessages(data.messages ?? []);
+        const uniqueMessages = Array.from(
+          new Map((data.messages ?? []).map((m) => [m.id, m])).values()
+        );
+        setMessages(uniqueMessages);
         setDeviceCtx(data.device ?? null);
         if (data.chat) {
           setChats((prev) =>
@@ -167,6 +174,15 @@ export function SupportManager({
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages.length, selectedId]);
 
+  useEffect(() => {
+    if (!previewImageUrl) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setPreviewImageUrl(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [previewImageUrl]);
+
   const filteredChats = useMemo(() => {
     const q = search.trim().toLowerCase();
     return chats.filter((c) => {
@@ -205,7 +221,11 @@ export function SupportManager({
       });
       setReplyText("");
       if (res.message) {
-        setMessages((prev) => [...prev, res.message]);
+        setMessages((prev) =>
+          prev.some((m) => m.id === res.message.id)
+            ? prev
+            : [...prev, res.message]
+        );
       }
       await refreshChats();
     } catch (err) {
@@ -573,19 +593,22 @@ export function SupportManager({
                           </div>
 
                           {msg.imageUrl ? (
-                            <a
-                              href={msg.imageUrl}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="block"
+                            <button
+                              type="button"
+                              onClick={() => setPreviewImageUrl(msg.imageUrl)}
+                              className="group relative block rounded-xl overflow-hidden focus:outline-none focus:ring-2 focus:ring-etaam-primary"
+                              title="اضغط لمعاينة الصورة بالحجم الكامل"
                             >
                               {/* eslint-disable-next-line @next/next/no-img-element */}
                               <img
                                 src={msg.imageUrl}
                                 alt="مرفق"
-                                className="max-h-56 rounded-xl object-cover border border-black/10"
+                                className="max-h-56 rounded-xl object-cover border border-black/10 transition-transform duration-200 group-hover:scale-[1.02]"
                               />
-                            </a>
+                              <span className="absolute inset-0 bg-black/0 group-hover:bg-black/25 transition-colors flex items-center justify-center">
+                                <ZoomIn className="h-6 w-6 text-white opacity-0 group-hover:opacity-100 transition-opacity drop-shadow" />
+                              </span>
+                            </button>
                           ) : null}
 
                           {msg.text ? (
@@ -644,6 +667,44 @@ export function SupportManager({
           )}
         </div>
       </div>
+
+      {/* Full-Screen Image Preview Lightbox (works for both data:image URIs & remote URLs) */}
+      {previewImageUrl ? (
+        <div
+          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setPreviewImageUrl(null)}
+        >
+          <div
+            className="relative max-w-4xl max-h-[90vh] flex flex-col items-center gap-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="w-full flex items-center justify-between gap-2">
+              <a
+                href={previewImageUrl}
+                download={`etaam-support-${Date.now()}.webp`}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold transition-colors"
+              >
+                <Download className="h-4 w-4" />
+                <span>تحميل الصورة</span>
+              </a>
+              <button
+                type="button"
+                onClick={() => setPreviewImageUrl(null)}
+                aria-label="إغلاق المعاينة"
+                className="p-2 rounded-xl bg-white/15 hover:bg-white/25 text-white transition-colors"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={previewImageUrl}
+              alt="معاينة الصورة"
+              className="max-h-[80vh] max-w-full rounded-2xl object-contain shadow-2xl border border-white/15"
+            />
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

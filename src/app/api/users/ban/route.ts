@@ -17,6 +17,14 @@ export async function POST(request: Request) {
   const body = (await request.json()) as Record<string, unknown>;
   const deviceId =
     typeof body.deviceId === "string" ? body.deviceId.trim().slice(0, 128) : "";
+  const extraDeviceIds = Array.isArray(body.deviceIds)
+    ? body.deviceIds
+        .filter((v): v is string => typeof v === "string" && v.trim().length > 0)
+        .map((v) => v.trim().slice(0, 128))
+    : [];
+  const targetDeviceIds = Array.from(
+    new Set([deviceId, ...extraDeviceIds].filter(Boolean))
+  );
   let uid = typeof body.uid === "string" ? body.uid.trim().slice(0, 128) : "";
 
   if (!uid && deviceId) {
@@ -57,8 +65,8 @@ export async function POST(request: Request) {
       unbannedBy: admin.uid,
     };
 
-    if (deviceId) {
-      batch.set(db.collection("devices").doc(deviceId), clearPayload, {
+    for (const devId of targetDeviceIds) {
+      batch.set(db.collection("devices").doc(devId), clearPayload, {
         merge: true,
       });
     }
@@ -100,8 +108,8 @@ export async function POST(request: Request) {
     bannedBy: admin.uid,
   };
 
-  if (deviceId) {
-    batch.set(db.collection("devices").doc(deviceId), banPayload, {
+  for (const devId of targetDeviceIds) {
+    batch.set(db.collection("devices").doc(devId), banPayload, {
       merge: true,
     });
   }
