@@ -24,6 +24,7 @@ import {
   Flame,
   Store,
   ClipboardList,
+  Headphones,
 } from "lucide-react";
 import { useAdminAuth } from "@/hooks/useAdminAuth";
 import { getFirebaseClientAuth } from "@/lib/firebase/client";
@@ -40,6 +41,7 @@ const OPERATIONS_NAV = [
 ];
 
 const GOVERNANCE_NAV = [
+  { href: "/support", label: "خدمة العملاء", icon: Headphones },
   { href: "/categories", label: "تصنيفات الطعام", icon: Tags },
   { href: "/reports", label: "البلاغات والسلامة", icon: Flag },
   { href: "/notifications", label: "إدارة الإشعارات", icon: Bell },

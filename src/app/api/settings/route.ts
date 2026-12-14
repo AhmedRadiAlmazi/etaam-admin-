@@ -6,8 +6,10 @@ import { ADMIN_CACHE_TAGS } from "@/lib/services/admin-data.service";
 import { logAdminAction } from "@/lib/services/audit-log.service";
 import {
   DEFAULT_FEATURE_ACCESS,
+  DEFAULT_SUPPORT_SETTINGS,
   type FeatureAccessMap,
   type FeatureKey,
+  type SupportSettings,
 } from "@/types";
 
 export async function PUT(request: Request) {
@@ -59,6 +61,39 @@ export async function PUT(request: Request) {
   const enableUserAccounts =
     Boolean(body.enableUserAccounts) || lockedKeys.length > 0;
 
+  const rawSupport =
+    (body.supportSettings as Record<string, unknown> | undefined) ?? undefined;
+  let supportSettings: SupportSettings | undefined;
+  if (rawSupport && typeof rawSupport === "object") {
+    const parsedLimit = Number(rawSupport.guestMessageLimit);
+    const guestMessageLimit =
+      Number.isFinite(parsedLimit) && parsedLimit >= 0 && parsedLimit <= 100
+        ? Math.round(parsedLimit)
+        : DEFAULT_SUPPORT_SETTINGS.guestMessageLimit;
+
+    supportSettings = {
+      enabled:
+        typeof rawSupport.enabled === "boolean"
+          ? rawSupport.enabled
+          : DEFAULT_SUPPORT_SETTINGS.enabled,
+      disabledMessageAr:
+        typeof rawSupport.disabledMessageAr === "string" &&
+        rawSupport.disabledMessageAr.trim()
+          ? rawSupport.disabledMessageAr.trim().slice(0, 300)
+          : DEFAULT_SUPPORT_SETTINGS.disabledMessageAr,
+      allowGuestMessages:
+        typeof rawSupport.allowGuestMessages === "boolean"
+          ? rawSupport.allowGuestMessages
+          : DEFAULT_SUPPORT_SETTINGS.allowGuestMessages,
+      guestMessageLimit,
+      welcomeMessageAr:
+        typeof rawSupport.welcomeMessageAr === "string" &&
+        rawSupport.welcomeMessageAr.trim()
+          ? rawSupport.welcomeMessageAr.trim().slice(0, 300)
+          : DEFAULT_SUPPORT_SETTINGS.welcomeMessageAr,
+    };
+  }
+
   await db
     .collection("app_settings")
     .doc("global")
@@ -74,6 +109,7 @@ export async function PUT(request: Request) {
             ? body.safetyNoticeAr.trim()
             : "",
         featureAccess,
+        ...(supportSettings ? { supportSettings } : {}),
         updatedAt: FieldValue.serverTimestamp(),
         updatedBy: admin.uid,
       },

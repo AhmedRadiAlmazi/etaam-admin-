@@ -9,6 +9,7 @@ export const ADMIN_CACHE_TAGS = {
 import {
   DEFAULT_FEATURE_ACCESS,
   DEFAULT_HEARTFELT_MESSAGES,
+  DEFAULT_SUPPORT_SETTINGS,
   type AdminUserRecord,
   type AppSettingsRecord,
   type AuditAction,
@@ -29,6 +30,10 @@ import {
   type PartnerRecord,
   type PartnerType,
   type ReportRecord,
+  type SupportChatRecord,
+  type SupportChatStatus,
+  type SupportMessageRecord,
+  type SupportSettings,
 } from "@/types";
 
 export interface DashboardStats {
@@ -558,6 +563,34 @@ async function fetchAppSettingsUncached(): Promise<AppSettingsRecord | null> {
     }
   );
 
+  const rawSupport =
+    (d.supportSettings as Record<string, unknown> | undefined) ?? {};
+  const rawGuestLimit = Number(rawSupport.guestMessageLimit);
+  const supportSettings: SupportSettings = {
+    enabled:
+      typeof rawSupport.enabled === "boolean"
+        ? rawSupport.enabled
+        : DEFAULT_SUPPORT_SETTINGS.enabled,
+    disabledMessageAr:
+      typeof rawSupport.disabledMessageAr === "string" &&
+      rawSupport.disabledMessageAr.trim()
+        ? rawSupport.disabledMessageAr.trim()
+        : DEFAULT_SUPPORT_SETTINGS.disabledMessageAr,
+    allowGuestMessages:
+      typeof rawSupport.allowGuestMessages === "boolean"
+        ? rawSupport.allowGuestMessages
+        : DEFAULT_SUPPORT_SETTINGS.allowGuestMessages,
+    guestMessageLimit:
+      Number.isFinite(rawGuestLimit) && rawGuestLimit >= 0
+        ? Math.round(rawGuestLimit)
+        : DEFAULT_SUPPORT_SETTINGS.guestMessageLimit,
+    welcomeMessageAr:
+      typeof rawSupport.welcomeMessageAr === "string" &&
+      rawSupport.welcomeMessageAr.trim()
+        ? rawSupport.welcomeMessageAr.trim()
+        : DEFAULT_SUPPORT_SETTINGS.welcomeMessageAr,
+  };
+
   return {
     searchRadiusKm: Number(d.searchRadiusKm ?? 5),
     maxPendingDepositMinutes: Number(d.maxPendingDepositMinutes ?? 60),
@@ -567,6 +600,7 @@ async function fetchAppSettingsUncached(): Promise<AppSettingsRecord | null> {
     safetyNoticeAr: String(d.safetyNoticeAr ?? ""),
     featureAccess,
     heartfeltMessages,
+    supportSettings,
   };
 }
 
@@ -635,6 +669,79 @@ export async function listAuditLogs(max = 150): Promise<AuditLogRecord[]> {
       resource: (d.resource as AuditResource) || "bin",
       resourceId: String(d.resourceId ?? ""),
       summary: String(d.summary ?? ""),
+      createdAt: d.createdAt?.toDate?.()?.toISOString() ?? "",
+    };
+  });
+}
+
+export async function listSupportChats(max = 200): Promise<SupportChatRecord[]> {
+  const db = getAdminFirestore();
+  if (!db) return [];
+
+  const snap = await db
+    .collection("support_chats")
+    .orderBy("lastMessageAt", "desc")
+    .limit(max)
+    .get();
+
+  return snap.docs.map((doc) => {
+    const d = doc.data();
+    return {
+      id: doc.id,
+      deviceId: String(d.deviceId ?? doc.id),
+      userUid: String(d.userUid ?? ""),
+      userDisplayName: String(d.userDisplayName ?? ""),
+      userEmail: String(d.userEmail ?? ""),
+      hasAccount: Boolean(d.hasAccount),
+      platform: String(d.platform ?? "android"),
+      deviceModel: String(d.deviceModel ?? ""),
+      status: (d.status as SupportChatStatus) === "resolved" ? "resolved" : "open",
+      guestMessageCount: Number(d.guestMessageCount ?? 0),
+      lastMessageText: String(d.lastMessageText ?? ""),
+      lastMessageAt:
+        d.lastMessageAt?.toDate?.()?.toISOString() ??
+        d.updatedAt?.toDate?.()?.toISOString() ??
+        "",
+      lastMessageSender:
+        d.lastMessageSender === "admin" || d.lastMessageSender === "system"
+          ? d.lastMessageSender
+          : "user",
+      unreadByAdmin: Number(d.unreadByAdmin ?? 0),
+      unreadByUser: Number(d.unreadByUser ?? 0),
+      createdAt: d.createdAt?.toDate?.()?.toISOString() ?? "",
+      updatedAt: d.updatedAt?.toDate?.()?.toISOString() ?? "",
+    };
+  });
+}
+
+export async function listSupportMessages(
+  chatId: string,
+  max = 200
+): Promise<SupportMessageRecord[]> {
+  const db = getAdminFirestore();
+  if (!db) return [];
+
+  const snap = await db
+    .collection("support_chats")
+    .doc(chatId)
+    .collection("messages")
+    .orderBy("createdAt", "asc")
+    .limitToLast(max)
+    .get();
+
+  return snap.docs.map((doc) => {
+    const d = doc.data();
+    return {
+      id: doc.id,
+      chatId,
+      senderRole:
+        d.senderRole === "admin" || d.senderRole === "system"
+          ? d.senderRole
+          : "user",
+      senderUid: String(d.senderUid ?? ""),
+      senderName: String(d.senderName ?? ""),
+      text: String(d.text ?? ""),
+      imageUrl: String(d.imageUrl ?? ""),
       createdAt: d.createdAt?.toDate?.()?.toISOString() ?? "",
     };
   });

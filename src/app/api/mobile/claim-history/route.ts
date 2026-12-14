@@ -200,6 +200,24 @@ export async function POST(request: Request) {
       },
       { merge: true }
     );
+
+    // If this hw_ device already started a guest support chat, link their registered identity
+    const supportChatRef = db.collection("support_chats").doc(deviceId);
+    const supportChatSnap = await supportChatRef.get();
+    if (supportChatSnap.exists) {
+      batch.set(
+        supportChatRef,
+        {
+          deviceId,
+          userUid: verifiedUid,
+          hasAccount: true,
+          ...(verifiedEmail ? { userEmail: verifiedEmail } : {}),
+          ...(resolvedDisplayName ? { userDisplayName: resolvedDisplayName } : {}),
+          updatedAt: FieldValue.serverTimestamp(),
+        },
+        { merge: true }
+      );
+    }
   }
 
   batch.set(

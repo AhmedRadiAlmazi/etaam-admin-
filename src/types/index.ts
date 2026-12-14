@@ -329,6 +329,57 @@ export const DEFAULT_HEARTFELT_MESSAGES: HeartfeltMessagesMap = {
   },
 };
 
+export interface SupportSettings {
+  enabled: boolean;
+  disabledMessageAr: string;
+  allowGuestMessages: boolean;
+  guestMessageLimit: number;
+  welcomeMessageAr: string;
+}
+
+export const DEFAULT_SUPPORT_SETTINGS: SupportSettings = {
+  enabled: true,
+  disabledMessageAr:
+    "خدمة العملاء متوقفة مؤقتاً للصيانة، سنعود للرد عليكم في أقرب وقت ممكن 🤍.",
+  allowGuestMessages: true,
+  guestMessageLimit: 5,
+  welcomeMessageAr:
+    "أهلاً بك في خدمة عملاء إطعام 🌿 يسعدنا مساعدتك والإجابة على استفساراتك في أي وقت.",
+};
+
+export type SupportChatStatus = "open" | "resolved";
+
+export interface SupportChatRecord {
+  id: string; // Hardware deviceId (`hw_...`) or UUID
+  deviceId: string;
+  userUid: string;
+  userDisplayName: string;
+  userEmail: string;
+  hasAccount: boolean;
+  platform: string;
+  deviceModel: string;
+  status: SupportChatStatus;
+  guestMessageCount: number;
+  lastMessageText: string;
+  lastMessageAt: string;
+  lastMessageSender: "user" | "admin" | "system";
+  unreadByAdmin: number;
+  unreadByUser: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SupportMessageRecord {
+  id: string;
+  chatId: string;
+  senderRole: "user" | "admin" | "system";
+  senderUid: string;
+  senderName: string;
+  text: string;
+  imageUrl: string;
+  createdAt: string;
+}
+
 export interface AppSettingsRecord {
   searchRadiusKm: number;
   maxPendingDepositMinutes: number;
@@ -338,6 +389,7 @@ export interface AppSettingsRecord {
   safetyNoticeAr: string;
   featureAccess: FeatureAccessMap;
   heartfeltMessages?: HeartfeltMessagesMap;
+  supportSettings?: SupportSettings;
 }
 
 export interface AdminUserRecord {
@@ -406,7 +458,8 @@ export type AuditResource =
   | "notification"
   | "settings"
   | "user"
-  | "partner";
+  | "partner"
+  | "support";
 
 export const AUDIT_ACTION_LABELS_AR: Record<AuditAction, string> = {
   create: "إضافة",
@@ -426,6 +479,7 @@ export const AUDIT_RESOURCE_LABELS_AR: Record<AuditResource, string> = {
   settings: "إعدادات",
   user: "مشرف",
   partner: "شريك موثّق",
+  support: "خدمة العملاء",
 };
 
 export interface AuditLogRecord {
