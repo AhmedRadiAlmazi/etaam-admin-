@@ -13,6 +13,7 @@ import {
   logSecurityEvent,
 } from "@/lib/services/security-monitor.service";
 import { validateImageUpload } from "@/lib/utils/upload-validator";
+import { verifyUserAndDeviceStanding } from "@/lib/services/media-auth.service";
 
 const ALLOWED_OPERATIONS: RateLimitedOperation[] = [
   "create_food",
@@ -81,7 +82,7 @@ export async function POST(request: Request) {
 
   let decoded;
   try {
-    decoded = await adminAuth.verifyIdToken(authHeader.slice(7).trim());
+    decoded = await adminAuth.verifyIdToken(authHeader.slice(7).trim(), true);
   } catch {
     await logSecurityEvent(db, {
       eventType: "unauthorized_access",
@@ -106,6 +107,29 @@ export async function POST(request: Request) {
   }
 
   const isAnonymous = decoded.firebase?.sign_in_provider === "anonymous";
+  const deviceId =
+    typeof body?.deviceId === "string" ? body.deviceId.trim() : null;
+
+  // 2.5 Verify account & device ban standing
+  const standing = await verifyUserAndDeviceStanding(db, {
+    uid: decoded.uid,
+    deviceId,
+  });
+  if (!standing.allowed) {
+    await logSecurityEvent(db, {
+      eventType: "unauthorized_access",
+      severity: "high",
+      uid: decoded.uid,
+      isAnonymous,
+      operation,
+      reason: standing.reason ?? "banned",
+      metadata: { ipHash: hashedIp },
+    });
+    return NextResponse.json(
+      { error: standing.errorAr ?? "الحساب أو الجهاز محظور." },
+      { status: standing.statusCode ?? 403 }
+    );
+  }
 
   // 3. Enforce upload header/size/magic-byte rules when operation === "upload_image"
   if (operation === "upload_image") {

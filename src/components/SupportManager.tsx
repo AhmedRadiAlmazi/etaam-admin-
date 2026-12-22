@@ -19,7 +19,6 @@ import {
   Settings,
   X,
   Download,
-  ZoomIn,
 } from "lucide-react";
 import type {
   SupportChatRecord,
@@ -28,6 +27,7 @@ import type {
 } from "@/types";
 import { DEFAULT_SUPPORT_SETTINGS } from "@/types";
 import { adminFetch } from "@/lib/utils/admin-fetch";
+import { PrivateSupportImage } from "./PrivateSupportImage";
 
 interface DeviceContext {
   isBanned: boolean;
@@ -618,22 +618,10 @@ export function SupportManager({
                           </div>
 
                           {msg.imageUrl ? (
-                            <button
-                              type="button"
-                              onClick={() => setPreviewImageUrl(msg.imageUrl)}
-                              className="group relative block rounded-xl overflow-hidden focus:outline-none focus:ring-2 focus:ring-etaam-primary"
-                              title="اضغط لمعاينة الصورة بالحجم الكامل"
-                            >
-                              {/* eslint-disable-next-line @next/next/no-img-element */}
-                              <img
-                                src={msg.imageUrl}
-                                alt="مرفق"
-                                className="max-h-56 rounded-xl object-cover border border-black/10 transition-transform duration-200 group-hover:scale-[1.02]"
-                              />
-                              <span className="absolute inset-0 bg-black/0 group-hover:bg-black/25 transition-colors flex items-center justify-center">
-                                <ZoomIn className="h-6 w-6 text-white opacity-0 group-hover:opacity-100 transition-opacity drop-shadow" />
-                              </span>
-                            </button>
+                            <PrivateSupportImage
+                              imageUrl={msg.imageUrl}
+                              onPreview={(resolved) => setPreviewImageUrl(resolved)}
+                            />
                           ) : null}
 
                           {msg.text ? (

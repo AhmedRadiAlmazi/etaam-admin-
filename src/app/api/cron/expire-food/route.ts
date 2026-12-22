@@ -9,6 +9,7 @@ import {
   verifyAdminSessionCookie,
 } from "@/lib/firebase/admin";
 import { runExpirationSweep } from "@/lib/services/expiration.service";
+import { cleanupOrphanMediaUploads } from "@/lib/services/media-cleanup.service";
 
 function matchesCronSecret(candidate: string | null): boolean {
   const expected = process.env.CRON_SECRET?.trim();
@@ -64,10 +65,19 @@ async function handleExpireFood(request: Request) {
     respectLease: false,
   });
 
+  // Best-effort cleanup of abandoned pending R2 uploads (never disrupts expiration)
+  const mediaCleanup = await cleanupOrphanMediaUploads(db).catch(() => ({
+    skipped: true,
+    scanned: 0,
+    deleted: 0,
+    failed: 0,
+  }));
+
   return NextResponse.json({
     ok: true,
     ...result,
     binsUpdated: result.binsDecremented,
+    mediaCleanup,
   });
 }
 

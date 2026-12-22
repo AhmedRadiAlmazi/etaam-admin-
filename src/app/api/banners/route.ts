@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { getAdminFirestore, verifyAdminRequest } from "@/lib/firebase/admin";
 import { logAdminAction } from "@/lib/services/audit-log.service";
+import { deleteR2ByStorageRef, parseR2StorageRef } from "@/lib/storage/r2.client";
 
 export async function POST(request: Request) {
   const admin = await verifyAdminRequest(request.headers.get("authorization"));
@@ -18,6 +19,8 @@ export async function POST(request: Request) {
   const messageBody = typeof body.body === "string" ? body.body.trim() : "";
   const badge = typeof body.badge === "string" ? body.badge.trim() : "";
   const imageUrl = typeof body.imageUrl === "string" ? body.imageUrl.trim() : "";
+  const imagePath = typeof body.imagePath === "string" ? body.imagePath.trim() : "";
+  const uploadId = typeof body.uploadId === "string" ? body.uploadId.trim() : "";
   if (imageUrl && !/^https:\/\/|^data:image\/(jpeg|png|webp);base64,/i.test(imageUrl)) {
     return NextResponse.json(
       { error: "رابط الصورة يجب أن يبدأ بـ https://" },
@@ -45,12 +48,25 @@ export async function POST(request: Request) {
     badge,
     colorTheme,
     imageUrl,
+    ...(imagePath && parseR2StorageRef(imagePath) ? { imagePath } : {}),
     sortOrder,
     isActive: true,
     createdAt: FieldValue.serverTimestamp(),
     updatedAt: FieldValue.serverTimestamp(),
     createdBy: admin.uid,
   });
+
+  if (uploadId && /^[a-zA-Z0-9_-]{8,64}$/.test(uploadId)) {
+    await db
+      .collection("media_uploads")
+      .doc(uploadId)
+      .update({
+        status: "attached",
+        linkedDocPath: `app_banners/${docRef.id}`,
+        updatedAt: FieldValue.serverTimestamp(),
+      })
+      .catch(() => undefined);
+  }
 
   await logAdminAction({
     admin,
@@ -98,6 +114,12 @@ export async function PATCH(request: Request) {
     }
     updates.imageUrl = trimmedUrl;
   }
+  const nextImagePath =
+    typeof body.imagePath === "string" ? body.imagePath.trim() : undefined;
+  if (nextImagePath !== undefined) {
+    updates.imagePath = nextImagePath && parseR2StorageRef(nextImagePath) ? nextImagePath : "";
+  }
+  const uploadId = typeof body.uploadId === "string" ? body.uploadId.trim() : "";
   if (body.sortOrder !== undefined && Number.isFinite(Number(body.sortOrder))) {
     updates.sortOrder = Number(body.sortOrder);
   }
@@ -109,7 +131,33 @@ export async function PATCH(request: Request) {
     updates.colorTheme = body.colorTheme;
   }
 
-  await db.collection("app_banners").doc(id).update(updates);
+  const bannerRef = db.collection("app_banners").doc(id);
+  const existingSnap = await bannerRef.get();
+  const prevImagePath = String(existingSnap.data()?.imagePath ?? "");
+
+  await bannerRef.update(updates);
+
+  if (uploadId && /^[a-zA-Z0-9_-]{8,64}$/.test(uploadId)) {
+    await db
+      .collection("media_uploads")
+      .doc(uploadId)
+      .update({
+        status: "attached",
+        linkedDocPath: `app_banners/${id}`,
+        updatedAt: FieldValue.serverTimestamp(),
+      })
+      .catch(() => undefined);
+  }
+
+  // Delete replaced R2 banner image if imageUrl/imagePath changed
+  if (
+    prevImagePath &&
+    prevImagePath.startsWith("r2:public:banners/") &&
+    ((typeof updates.imagePath === "string" && updates.imagePath !== prevImagePath) ||
+      (typeof updates.imageUrl === "string" && updates.imageUrl === ""))
+  ) {
+    await deleteR2ByStorageRef(prevImagePath);
+  }
   await logAdminAction({
     admin,
     action: "update",
@@ -136,7 +184,15 @@ export async function DELETE(request: Request) {
     return NextResponse.json({ error: "معرف البنر مطلوب" }, { status: 400 });
   }
 
-  await db.collection("app_banners").doc(id).delete();
+  const bannerRef = db.collection("app_banners").doc(id);
+  const existingSnap = await bannerRef.get();
+  const prevImagePath = String(existingSnap.data()?.imagePath ?? "");
+
+  await bannerRef.delete();
+
+  if (prevImagePath && prevImagePath.startsWith("r2:public:banners/")) {
+    await deleteR2ByStorageRef(prevImagePath);
+  }
   await logAdminAction({
     admin,
     action: "delete",

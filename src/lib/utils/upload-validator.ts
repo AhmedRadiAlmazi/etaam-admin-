@@ -119,14 +119,19 @@ export function validateImageUpload(input: {
   }
 
   const declared = input.declaredContentType?.trim().toLowerCase();
-  if (
-    declared &&
-    !ALLOWED_IMAGE_MIME_TYPES.includes(declared as AllowedImageMimeType)
-  ) {
-    return {
-      valid: false,
-      reason: "نوع الملف المصرّح به غير مسموح به.",
-    };
+  if (declared) {
+    if (!ALLOWED_IMAGE_MIME_TYPES.includes(declared as AllowedImageMimeType)) {
+      return {
+        valid: false,
+        reason: "نوع الملف المصرّح به غير مسموح به.",
+      };
+    }
+    if (declared !== detected) {
+      return {
+        valid: false,
+        reason: "نوع الملف المصرّح به لا يطابق محتوى الصورة الحقيقي.",
+      };
+    }
   }
 
   return {

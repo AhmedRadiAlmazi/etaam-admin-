@@ -2,10 +2,11 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Megaphone, Plus, Trash2, CheckCircle2, X, Search, Download, Pencil, Power } from "lucide-react";
+import { Megaphone, Plus, Trash2, CheckCircle2, X, Search, Download, Pencil, Power, Upload, Loader2 } from "lucide-react";
 import type { BannerRecord } from "@/types";
 import { adminFetch } from "@/lib/utils/admin-fetch";
 import { exportRowsToCsv } from "@/lib/utils/csv-export";
+import { uploadAdminBannerToR2 } from "@/lib/utils/r2-browser-upload";
 import { SearchableSelect } from "./SearchableSelect";
 import { useAdminFeedback } from "./AdminFeedbackProvider";
 
@@ -34,6 +35,9 @@ export function BannersManager({
   const [colorTheme, setColorTheme] =
     useState<BannerRecord["colorTheme"]>("emerald");
   const [imageUrl, setImageUrl] = useState("");
+  const [imagePath, setImagePath] = useState("");
+  const [uploadId, setUploadId] = useState("");
+  const [uploadingCreate, setUploadingCreate] = useState(false);
   const [sortOrder, setSortOrder] = useState("1");
   const [busy, setBusy] = useState(false);
   const [showCreateForm, setShowCreateForm] = useState(false);
@@ -44,6 +48,9 @@ export function BannersManager({
   const [editColorTheme, setEditColorTheme] =
     useState<BannerRecord["colorTheme"]>("emerald");
   const [editImageUrl, setEditImageUrl] = useState("");
+  const [editImagePath, setEditImagePath] = useState("");
+  const [editUploadId, setEditUploadId] = useState("");
+  const [uploadingEdit, setUploadingEdit] = useState(false);
   const [editSortOrder, setEditSortOrder] = useState("1");
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -82,6 +89,34 @@ export function BannersManager({
     );
   }
 
+  async function handleBannerFileUpload(
+    file: File | undefined,
+    mode: "create" | "edit"
+  ) {
+    if (!file) return;
+    setError(null);
+    if (mode === "create") setUploadingCreate(true);
+    else setUploadingEdit(true);
+    try {
+      const uploaded = await uploadAdminBannerToR2(file);
+      if (mode === "create") {
+        setImageUrl(uploaded.imageUrl);
+        setImagePath(uploaded.imagePath);
+        setUploadId(uploaded.uploadId);
+      } else {
+        setEditImageUrl(uploaded.imageUrl);
+        setEditImagePath(uploaded.imagePath);
+        setEditUploadId(uploaded.uploadId);
+      }
+      toast.success("تم رفع الصورة", "تم رفع صورة البنر بنجاح على Cloudflare R2.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "تعذر رفع صورة البنر");
+    } finally {
+      if (mode === "create") setUploadingCreate(false);
+      else setUploadingEdit(false);
+    }
+  }
+
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
@@ -96,6 +131,8 @@ export function BannersManager({
           badge,
           colorTheme,
           imageUrl,
+          imagePath,
+          uploadId,
           sortOrder: Number(sortOrder),
         }),
       });
@@ -103,6 +140,8 @@ export function BannersManager({
       setBody("");
       setBadge("");
       setImageUrl("");
+      setImagePath("");
+      setUploadId("");
       setFeedback("تمت إضافة البنر الإعلاني بنجاح وسيظهر متحركاً في التطبيق.");
       setShowCreateForm(false);
       router.refresh();
@@ -122,6 +161,8 @@ export function BannersManager({
     setEditBadge(b.badge);
     setEditColorTheme(b.colorTheme);
     setEditImageUrl(b.imageUrl);
+    setEditImagePath("");
+    setEditUploadId("");
     setEditSortOrder(String(b.sortOrder));
   }
 
@@ -141,6 +182,8 @@ export function BannersManager({
           badge: editBadge,
           colorTheme: editColorTheme,
           imageUrl: editImageUrl,
+          ...(editImagePath ? { imagePath: editImagePath } : {}),
+          ...(editUploadId ? { uploadId: editUploadId } : {}),
           sortOrder: Number(editSortOrder),
         }),
       });
@@ -337,15 +380,63 @@ export function BannersManager({
           />
         </div>
 
-        <div className="md:col-span-2">
-          <label className="block text-xs font-semibold text-etaam-ink mb-1.5">
-            رابط صورة للبنر (اختياري)
+        <div className="md:col-span-2 space-y-2">
+          <label className="block text-xs font-semibold text-etaam-ink">
+            صورة البنر (رفع مباشر إلى R2 أو لصق رابط https:// اختيارياً)
           </label>
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="etaam-btn-secondary cursor-pointer inline-flex items-center gap-1.5">
+              {uploadingCreate ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Upload className="h-4 w-4" />
+              )}
+              <span>{uploadingCreate ? "جاري الرفع..." : "رفع صورة من الجهاز"}</span>
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                disabled={uploadingCreate || busy}
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = "";
+                  void handleBannerFileUpload(file, "create");
+                }}
+                className="hidden"
+              />
+            </label>
+            {imageUrl ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setImageUrl("");
+                  setImagePath("");
+                  setUploadId("");
+                }}
+                className="text-xs text-rose-600 hover:underline"
+              >
+                إزالة الصورة
+              </button>
+            ) : null}
+          </div>
+          {imageUrl ? (
+            <div className="rounded-xl overflow-hidden border border-etaam-border max-w-xs">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={imageUrl}
+                alt="معاينة صورة البنر"
+                className="w-full h-28 object-cover"
+              />
+            </div>
+          ) : null}
           <input
             type="url"
             value={imageUrl}
-            onChange={(e) => setImageUrl(e.target.value)}
-            placeholder="https://..."
+            onChange={(e) => {
+              setImageUrl(e.target.value);
+              setImagePath("");
+              setUploadId("");
+            }}
+            placeholder="https://... (أو استخدم زر الرفع أعلاه)"
             className="etaam-input"
           />
         </div>
@@ -577,15 +668,63 @@ export function BannersManager({
               />
             </div>
 
-            <div className="md:col-span-2">
-              <label className="block text-xs font-semibold text-etaam-ink mb-1.5">
-                رابط صورة للبنر (اختياري)
+            <div className="md:col-span-2 space-y-2">
+              <label className="block text-xs font-semibold text-etaam-ink">
+                صورة البنر (رفع مباشر إلى R2 أو لصق رابط https:// اختيارياً)
               </label>
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="etaam-btn-secondary cursor-pointer inline-flex items-center gap-1.5">
+                  {uploadingEdit ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Upload className="h-4 w-4" />
+                  )}
+                  <span>{uploadingEdit ? "جاري الرفع..." : "رفع صورة جديدة"}</span>
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    disabled={uploadingEdit || busy}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = "";
+                      void handleBannerFileUpload(file, "edit");
+                    }}
+                    className="hidden"
+                  />
+                </label>
+                {editImageUrl ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditImageUrl("");
+                      setEditImagePath("");
+                      setEditUploadId("");
+                    }}
+                    className="text-xs text-rose-600 hover:underline"
+                  >
+                    إزالة الصورة
+                  </button>
+                ) : null}
+              </div>
+              {editImageUrl ? (
+                <div className="rounded-xl overflow-hidden border border-etaam-border max-w-xs">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={editImageUrl}
+                    alt="معاينة صورة البنر"
+                    className="w-full h-28 object-cover"
+                  />
+                </div>
+              ) : null}
               <input
                 type="url"
                 value={editImageUrl}
-                onChange={(e) => setEditImageUrl(e.target.value)}
-                placeholder="https://..."
+                onChange={(e) => {
+                  setEditImageUrl(e.target.value);
+                  setEditImagePath("");
+                  setEditUploadId("");
+                }}
+                placeholder="https://... (أو استخدم زر الرفع أعلاه)"
                 className="etaam-input"
               />
             </div>
