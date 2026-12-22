@@ -29,6 +29,7 @@ export function BannersManager({
 }) {
   const router = useRouter();
   const { confirm, toast } = useAdminFeedback();
+  const [bannerMode, setBannerMode] = useState<"text" | "image">("text");
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [badge, setBadge] = useState("");
@@ -42,6 +43,7 @@ export function BannersManager({
   const [busy, setBusy] = useState(false);
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [editingBanner, setEditingBanner] = useState<BannerRecord | null>(null);
+  const [editBannerMode, setEditBannerMode] = useState<"text" | "image">("text");
   const [editTitle, setEditTitle] = useState("");
   const [editBody, setEditBody] = useState("");
   const [editBadge, setEditBadge] = useState("");
@@ -121,20 +123,39 @@ export function BannersManager({
     e.preventDefault();
     setError(null);
     setFeedback(null);
+
+    if (bannerMode === "image" && !imageUrl.trim()) {
+      setError("يرجى رفع صورة أو لصق رابط الصورة للبنر.");
+      return;
+    }
+
     setBusy(true);
     try {
       await adminFetch("/api/banners", {
         method: "POST",
-        body: JSON.stringify({
-          title,
-          body,
-          badge,
-          colorTheme,
-          imageUrl,
-          imagePath,
-          uploadId,
-          sortOrder: Number(sortOrder),
-        }),
+        body: JSON.stringify(
+          bannerMode === "image"
+            ? {
+                title: "",
+                body: "",
+                badge: "",
+                colorTheme: "emerald",
+                imageUrl,
+                imagePath,
+                uploadId,
+                sortOrder: Number(sortOrder),
+              }
+            : {
+                title,
+                body,
+                badge,
+                colorTheme,
+                imageUrl: "",
+                imagePath: "",
+                uploadId: "",
+                sortOrder: Number(sortOrder),
+              }
+        ),
       });
       setTitle("");
       setBody("");
@@ -142,6 +163,7 @@ export function BannersManager({
       setImageUrl("");
       setImagePath("");
       setUploadId("");
+      setBannerMode("text");
       setFeedback("تمت إضافة البنر الإعلاني بنجاح وسيظهر متحركاً في التطبيق.");
       setShowCreateForm(false);
       router.refresh();
@@ -156,6 +178,7 @@ export function BannersManager({
     setError(null);
     setFeedback(null);
     setEditingBanner(b);
+    setEditBannerMode(b.imageUrl ? "image" : "text");
     setEditTitle(b.title);
     setEditBody(b.body);
     setEditBadge(b.badge);
@@ -171,21 +194,40 @@ export function BannersManager({
     if (!editingBanner) return;
     setError(null);
     setFeedback(null);
+
+    if (editBannerMode === "image" && !editImageUrl.trim()) {
+      setError("يرجى رفع صورة أو لصق رابط الصورة للبنر.");
+      return;
+    }
+
     setBusy(true);
     try {
       await adminFetch("/api/banners", {
         method: "PATCH",
-        body: JSON.stringify({
-          id: editingBanner.id,
-          title: editTitle,
-          body: editBody,
-          badge: editBadge,
-          colorTheme: editColorTheme,
-          imageUrl: editImageUrl,
-          ...(editImagePath ? { imagePath: editImagePath } : {}),
-          ...(editUploadId ? { uploadId: editUploadId } : {}),
-          sortOrder: Number(editSortOrder),
-        }),
+        body: JSON.stringify(
+          editBannerMode === "image"
+            ? {
+                id: editingBanner.id,
+                title: "",
+                body: "",
+                badge: "",
+                colorTheme: editColorTheme,
+                imageUrl: editImageUrl,
+                ...(editImagePath ? { imagePath: editImagePath } : {}),
+                ...(editUploadId ? { uploadId: editUploadId } : {}),
+                sortOrder: Number(editSortOrder),
+              }
+            : {
+                id: editingBanner.id,
+                title: editTitle,
+                body: editBody,
+                badge: editBadge,
+                colorTheme: editColorTheme,
+                imageUrl: "",
+                imagePath: "",
+                sortOrder: Number(editSortOrder),
+              }
+        ),
       });
       setEditingBanner(null);
       setFeedback("تم تعديل البنر بنجاح وسيظهر التحديث فوراً في التطبيق.");
@@ -310,62 +352,152 @@ export function BannersManager({
             </button>
           </div>
 
-        <div>
-          <label className="block text-xs font-semibold text-etaam-ink mb-1.5">
-            عنوان البنر *
-          </label>
-          <input
-            required
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder="مثال: افتتاح ثلاجة حي حدة الجديدة"
-            className="etaam-input"
-          />
+        <div className="md:col-span-2 flex gap-2 p-1 rounded-xl bg-etaam-soft w-fit">
+          <button
+            type="button"
+            onClick={() => setBannerMode("text")}
+            className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${
+              bannerMode === "text"
+                ? "bg-etaam-primary text-white shadow-sm"
+                : "text-etaam-ink-muted hover:text-etaam-ink"
+            }`}
+          >
+            بنر نصي ملون
+          </button>
+          <button
+            type="button"
+            onClick={() => setBannerMode("image")}
+            className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${
+              bannerMode === "image"
+                ? "bg-etaam-primary text-white shadow-sm"
+                : "text-etaam-ink-muted hover:text-etaam-ink"
+            }`}
+          >
+            بنر صورة فقط
+          </button>
         </div>
 
-        <div>
-          <label className="block text-xs font-semibold text-etaam-ink mb-1.5">
-            شارة صغيرة (اختياري)
-          </label>
-          <input
-            value={badge}
-            onChange={(e) => setBadge(e.target.value)}
-            placeholder="مثال: جديد / مبادرة الحي"
-            className="etaam-input"
-          />
-        </div>
+        {bannerMode === "text" ? (
+          <>
+            <div>
+              <label className="block text-xs font-semibold text-etaam-ink mb-1.5">
+                عنوان البنر *
+              </label>
+              <input
+                required
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="مثال: افتتاح ثلاجة حي حدة الجديدة"
+                className="etaam-input"
+              />
+            </div>
 
-        <div className="md:col-span-2">
-          <label className="block text-xs font-semibold text-etaam-ink mb-1.5">
-            نص الإعلان *
-          </label>
-          <textarea
-            required
-            rows={2}
-            value={body}
-            onChange={(e) => setBody(e.target.value)}
-            placeholder="اكتب نصاً مختصراً وواضحاً يظهر داخل البنر..."
-            className="etaam-input"
-          />
-        </div>
+            <div>
+              <label className="block text-xs font-semibold text-etaam-ink mb-1.5">
+                شارة صغيرة (اختياري)
+              </label>
+              <input
+                value={badge}
+                onChange={(e) => setBadge(e.target.value)}
+                placeholder="مثال: جديد / مبادرة الحي"
+                className="etaam-input"
+              />
+            </div>
 
-        <div>
-          <label className="block text-xs font-semibold text-etaam-ink mb-1.5">
-            لون البنر
-          </label>
-          <SearchableSelect
-            value={colorTheme}
-            onChange={(val) =>
-              setColorTheme(val as BannerRecord["colorTheme"])
-            }
-            options={[
-              { value: "emerald", label: THEME_LABELS.emerald },
-              { value: "cyan", label: THEME_LABELS.cyan },
-              { value: "amber", label: THEME_LABELS.amber },
-            ]}
-            ariaLabel="لون البنر"
-          />
-        </div>
+            <div className="md:col-span-2">
+              <label className="block text-xs font-semibold text-etaam-ink mb-1.5">
+                نص الإعلان *
+              </label>
+              <textarea
+                required
+                rows={2}
+                value={body}
+                onChange={(e) => setBody(e.target.value)}
+                placeholder="اكتب نصاً مختصراً وواضحاً يظهر داخل البنر..."
+                className="etaam-input"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-etaam-ink mb-1.5">
+                لون البنر
+              </label>
+              <SearchableSelect
+                value={colorTheme}
+                onChange={(val) =>
+                  setColorTheme(val as BannerRecord["colorTheme"])
+                }
+                options={[
+                  { value: "emerald", label: THEME_LABELS.emerald },
+                  { value: "cyan", label: THEME_LABELS.cyan },
+                  { value: "amber", label: THEME_LABELS.amber },
+                ]}
+                ariaLabel="لون البنر"
+              />
+            </div>
+          </>
+        ) : (
+          <div className="md:col-span-2 space-y-2">
+            <label className="block text-xs font-semibold text-etaam-ink">
+              صورة البنر * (تُعرض الصورة كاملة بدون أي نصوص أو ألوان فوقها)
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="etaam-btn-secondary cursor-pointer inline-flex items-center gap-1.5">
+                {uploadingCreate ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Upload className="h-4 w-4" />
+                )}
+                <span>{uploadingCreate ? "جاري الرفع..." : "رفع صورة من الجهاز"}</span>
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  disabled={uploadingCreate || busy}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = "";
+                    void handleBannerFileUpload(file, "create");
+                  }}
+                  className="hidden"
+                />
+              </label>
+              {imageUrl ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setImageUrl("");
+                    setImagePath("");
+                    setUploadId("");
+                  }}
+                  className="text-xs text-rose-600 hover:underline"
+                >
+                  إزالة الصورة
+                </button>
+              ) : null}
+            </div>
+            {imageUrl ? (
+              <div className="rounded-2xl overflow-hidden border border-etaam-border">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={imageUrl}
+                  alt="معاينة صورة البنر"
+                  className="w-full h-36 object-cover"
+                />
+              </div>
+            ) : null}
+            <input
+              type="url"
+              value={imageUrl}
+              onChange={(e) => {
+                setImageUrl(e.target.value);
+                setImagePath("");
+                setUploadId("");
+              }}
+              placeholder="https://... (أو استخدم زر الرفع أعلاه)"
+              className="etaam-input"
+            />
+          </div>
+        )}
 
         <div>
           <label className="block text-xs font-semibold text-etaam-ink mb-1.5">
@@ -377,67 +509,6 @@ export function BannersManager({
             value={sortOrder}
             onChange={(e) => setSortOrder(e.target.value)}
             className="etaam-input tabular-nums"
-          />
-        </div>
-
-        <div className="md:col-span-2 space-y-2">
-          <label className="block text-xs font-semibold text-etaam-ink">
-            صورة البنر (رفع مباشر إلى R2 أو لصق رابط https:// اختيارياً)
-          </label>
-          <div className="flex flex-wrap items-center gap-2">
-            <label className="etaam-btn-secondary cursor-pointer inline-flex items-center gap-1.5">
-              {uploadingCreate ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Upload className="h-4 w-4" />
-              )}
-              <span>{uploadingCreate ? "جاري الرفع..." : "رفع صورة من الجهاز"}</span>
-              <input
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                disabled={uploadingCreate || busy}
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  e.target.value = "";
-                  void handleBannerFileUpload(file, "create");
-                }}
-                className="hidden"
-              />
-            </label>
-            {imageUrl ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setImageUrl("");
-                  setImagePath("");
-                  setUploadId("");
-                }}
-                className="text-xs text-rose-600 hover:underline"
-              >
-                إزالة الصورة
-              </button>
-            ) : null}
-          </div>
-          {imageUrl ? (
-            <div className="rounded-xl overflow-hidden border border-etaam-border max-w-xs">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={imageUrl}
-                alt="معاينة صورة البنر"
-                className="w-full h-28 object-cover"
-              />
-            </div>
-          ) : null}
-          <input
-            type="url"
-            value={imageUrl}
-            onChange={(e) => {
-              setImageUrl(e.target.value);
-              setImagePath("");
-              setUploadId("");
-            }}
-            placeholder="https://... (أو استخدم زر الرفع أعلاه)"
-            className="etaam-input"
           />
         </div>
 
@@ -513,23 +584,36 @@ export function BannersManager({
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {filteredBanners.map((b) => (
             <div key={b.id} className="etaam-card p-4 space-y-3">
-              <div
-                className={`rounded-2xl p-4 text-white bg-gradient-to-bl ${THEME_GRADIENTS[b.colorTheme]}`}
-              >
-                {b.badge ? (
-                  <span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-white/20 mb-2">
-                    {b.badge}
-                  </span>
-                ) : null}
-                <h3 className="font-bold text-base">{b.title}</h3>
-                <p className="text-xs text-white/90 mt-1 leading-relaxed">
-                  {b.body}
-                </p>
-              </div>
+              {b.imageUrl ? (
+                <div className="overflow-hidden rounded-2xl border border-etaam-border bg-etaam-soft">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={b.imageUrl}
+                    alt={b.title || "بنر إعلاني"}
+                    className="h-32 w-full object-cover block"
+                  />
+                </div>
+              ) : (
+                <div
+                  className={`rounded-2xl p-4 text-white bg-gradient-to-bl ${THEME_GRADIENTS[b.colorTheme]}`}
+                >
+                  {b.badge ? (
+                    <span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-white/20 mb-2">
+                      {b.badge}
+                    </span>
+                  ) : null}
+                  <h3 className="font-bold text-base">{b.title}</h3>
+                  <p className="text-xs text-white/90 mt-1 leading-relaxed">
+                    {b.body}
+                  </p>
+                </div>
+              )}
 
               <div className="flex items-center justify-between text-xs">
                 <span className="text-etaam-ink-muted">
-                  النمط: {THEME_LABELS[b.colorTheme]} • ترتيب #{b.sortOrder}
+                  {b.imageUrl
+                    ? `بنر صورة • ترتيب #${b.sortOrder}`
+                    : `النمط: ${THEME_LABELS[b.colorTheme]} • ترتيب #${b.sortOrder}`}
                 </span>
 
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -601,59 +685,149 @@ export function BannersManager({
               </button>
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-etaam-ink mb-1.5">
-                عنوان البنر *
-              </label>
-              <input
-                required
-                value={editTitle}
-                onChange={(e) => setEditTitle(e.target.value)}
-                className="etaam-input"
-              />
+            <div className="md:col-span-2 flex gap-2 p-1 rounded-xl bg-etaam-soft w-fit">
+              <button
+                type="button"
+                onClick={() => setEditBannerMode("text")}
+                className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                  editBannerMode === "text"
+                    ? "bg-etaam-primary text-white shadow-sm"
+                    : "text-etaam-ink-muted hover:text-etaam-ink"
+                }`}
+              >
+                بنر نصي ملون
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditBannerMode("image")}
+                className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                  editBannerMode === "image"
+                    ? "bg-etaam-primary text-white shadow-sm"
+                    : "text-etaam-ink-muted hover:text-etaam-ink"
+                }`}
+              >
+                بنر صورة فقط
+              </button>
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-etaam-ink mb-1.5">
-                شارة صغيرة (اختياري)
-              </label>
-              <input
-                value={editBadge}
-                onChange={(e) => setEditBadge(e.target.value)}
-                className="etaam-input"
-              />
-            </div>
+            {editBannerMode === "text" ? (
+              <>
+                <div>
+                  <label className="block text-xs font-semibold text-etaam-ink mb-1.5">
+                    عنوان البنر *
+                  </label>
+                  <input
+                    required
+                    value={editTitle}
+                    onChange={(e) => setEditTitle(e.target.value)}
+                    className="etaam-input"
+                  />
+                </div>
 
-            <div className="md:col-span-2">
-              <label className="block text-xs font-semibold text-etaam-ink mb-1.5">
-                نص الإعلان *
-              </label>
-              <textarea
-                required
-                rows={2}
-                value={editBody}
-                onChange={(e) => setEditBody(e.target.value)}
-                className="etaam-input"
-              />
-            </div>
+                <div>
+                  <label className="block text-xs font-semibold text-etaam-ink mb-1.5">
+                    شارة صغيرة (اختياري)
+                  </label>
+                  <input
+                    value={editBadge}
+                    onChange={(e) => setEditBadge(e.target.value)}
+                    className="etaam-input"
+                  />
+                </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-etaam-ink mb-1.5">
-                لون البنر
-              </label>
-              <SearchableSelect
-                value={editColorTheme}
-                onChange={(val) =>
-                  setEditColorTheme(val as BannerRecord["colorTheme"])
-                }
-                options={[
-                  { value: "emerald", label: THEME_LABELS.emerald },
-                  { value: "cyan", label: THEME_LABELS.cyan },
-                  { value: "amber", label: THEME_LABELS.amber },
-                ]}
-                ariaLabel="لون البنر"
-              />
-            </div>
+                <div className="md:col-span-2">
+                  <label className="block text-xs font-semibold text-etaam-ink mb-1.5">
+                    نص الإعلان *
+                  </label>
+                  <textarea
+                    required
+                    rows={2}
+                    value={editBody}
+                    onChange={(e) => setEditBody(e.target.value)}
+                    className="etaam-input"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-etaam-ink mb-1.5">
+                    لون البنر
+                  </label>
+                  <SearchableSelect
+                    value={editColorTheme}
+                    onChange={(val) =>
+                      setEditColorTheme(val as BannerRecord["colorTheme"])
+                    }
+                    options={[
+                      { value: "emerald", label: THEME_LABELS.emerald },
+                      { value: "cyan", label: THEME_LABELS.cyan },
+                      { value: "amber", label: THEME_LABELS.amber },
+                    ]}
+                    ariaLabel="لون البنر"
+                  />
+                </div>
+              </>
+            ) : (
+              <div className="md:col-span-2 space-y-2">
+                <label className="block text-xs font-semibold text-etaam-ink">
+                  صورة البنر * (تُعرض الصورة كاملة بدون أي نصوص أو ألوان فوقها)
+                </label>
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="etaam-btn-secondary cursor-pointer inline-flex items-center gap-1.5">
+                    {uploadingEdit ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Upload className="h-4 w-4" />
+                    )}
+                    <span>{uploadingEdit ? "جاري الرفع..." : "رفع صورة جديدة"}</span>
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      disabled={uploadingEdit || busy}
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = "";
+                        void handleBannerFileUpload(file, "edit");
+                      }}
+                      className="hidden"
+                    />
+                  </label>
+                  {editImageUrl ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditImageUrl("");
+                        setEditImagePath("");
+                        setEditUploadId("");
+                      }}
+                      className="text-xs text-rose-600 hover:underline"
+                    >
+                      إزالة الصورة
+                    </button>
+                  ) : null}
+                </div>
+                {editImageUrl ? (
+                  <div className="rounded-2xl overflow-hidden border border-etaam-border">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={editImageUrl}
+                      alt="معاينة صورة البنر"
+                      className="w-full h-36 object-cover"
+                    />
+                  </div>
+                ) : null}
+                <input
+                  type="url"
+                  value={editImageUrl}
+                  onChange={(e) => {
+                    setEditImageUrl(e.target.value);
+                    setEditImagePath("");
+                    setEditUploadId("");
+                  }}
+                  placeholder="https://... (أو استخدم زر الرفع أعلاه)"
+                  className="etaam-input"
+                />
+              </div>
+            )}
 
             <div>
               <label className="block text-xs font-semibold text-etaam-ink mb-1.5">
@@ -665,67 +839,6 @@ export function BannersManager({
                 value={editSortOrder}
                 onChange={(e) => setEditSortOrder(e.target.value)}
                 className="etaam-input tabular-nums"
-              />
-            </div>
-
-            <div className="md:col-span-2 space-y-2">
-              <label className="block text-xs font-semibold text-etaam-ink">
-                صورة البنر (رفع مباشر إلى R2 أو لصق رابط https:// اختيارياً)
-              </label>
-              <div className="flex flex-wrap items-center gap-2">
-                <label className="etaam-btn-secondary cursor-pointer inline-flex items-center gap-1.5">
-                  {uploadingEdit ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <Upload className="h-4 w-4" />
-                  )}
-                  <span>{uploadingEdit ? "جاري الرفع..." : "رفع صورة جديدة"}</span>
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    disabled={uploadingEdit || busy}
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      e.target.value = "";
-                      void handleBannerFileUpload(file, "edit");
-                    }}
-                    className="hidden"
-                  />
-                </label>
-                {editImageUrl ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditImageUrl("");
-                      setEditImagePath("");
-                      setEditUploadId("");
-                    }}
-                    className="text-xs text-rose-600 hover:underline"
-                  >
-                    إزالة الصورة
-                  </button>
-                ) : null}
-              </div>
-              {editImageUrl ? (
-                <div className="rounded-xl overflow-hidden border border-etaam-border max-w-xs">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={editImageUrl}
-                    alt="معاينة صورة البنر"
-                    className="w-full h-28 object-cover"
-                  />
-                </div>
-              ) : null}
-              <input
-                type="url"
-                value={editImageUrl}
-                onChange={(e) => {
-                  setEditImageUrl(e.target.value);
-                  setEditImagePath("");
-                  setEditUploadId("");
-                }}
-                placeholder="https://... (أو استخدم زر الرفع أعلاه)"
-                className="etaam-input"
               />
             </div>
 

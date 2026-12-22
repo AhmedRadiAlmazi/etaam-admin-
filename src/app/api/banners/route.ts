@@ -35,9 +35,9 @@ export async function POST(request: Request) {
     ? Number(body.sortOrder)
     : 1;
 
-  if (title.length < 2 || messageBody.length < 3) {
+  if (!imageUrl && (title.length < 2 || messageBody.length < 3)) {
     return NextResponse.json(
-      { error: "عنوان البنر ونصه مطلوبان" },
+      { error: "عنوان البنر ونصه مطلوبان للبنر النصي (أو أضف صورة للبنر)." },
       { status: 400 }
     );
   }
@@ -73,7 +73,7 @@ export async function POST(request: Request) {
     action: "create",
     resource: "banner",
     resourceId: docRef.id,
-    summary: `إضافة بنر جديد: ${title}`,
+    summary: `إضافة بنر جديد: ${title || "بنر صورة"}`,
   });
 
   return NextResponse.json({ id: docRef.id }, { status: 201 });
@@ -99,8 +99,11 @@ export async function PATCH(request: Request) {
     updatedAt: FieldValue.serverTimestamp(),
   };
   if (typeof body.isActive === "boolean") updates.isActive = body.isActive;
-  if (typeof body.title === "string" && body.title.trim().length >= 2) {
-    updates.title = body.title.trim();
+  if (typeof body.title === "string") {
+    const trimmedTitle = body.title.trim();
+    if (trimmedTitle.length === 0 || trimmedTitle.length >= 2) {
+      updates.title = trimmedTitle;
+    }
   }
   if (typeof body.body === "string") updates.body = body.body.trim();
   if (typeof body.badge === "string") updates.badge = body.badge.trim();

@@ -10,7 +10,7 @@ const config: Config = {
     extend: {
       fontFamily: {
         sans: ["var(--font-arabic)", "Segoe UI", "Tahoma", "sans-serif"],
-        display: ["var(--font-display)", "var(--font-arabic)", "sans-serif"],
+        display: ["var(--font-arabic)", "Segoe UI", "Tahoma", "sans-serif"],
       },
       colors: {
         etaam: {

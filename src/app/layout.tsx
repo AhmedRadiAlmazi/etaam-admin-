@@ -1,19 +1,12 @@
 import type { Metadata } from "next";
-import { Cairo, IBM_Plex_Sans_Arabic } from "next/font/google";
+import { Cairo } from "next/font/google";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { AdminFeedbackProvider } from "@/components/AdminFeedbackProvider";
 import "./globals.css";
 
 const cairo = Cairo({
   subsets: ["arabic", "latin"],
-  weight: ["600", "700", "800", "900"],
-  variable: "--font-display",
-  display: "swap",
-});
-
-const ibmPlexArabic = IBM_Plex_Sans_Arabic({
-  subsets: ["arabic", "latin"],
-  weight: ["400", "500", "600", "700"],
+  weight: ["400", "500", "600", "700", "800", "900"],
   variable: "--font-arabic",
   display: "swap",
 });
@@ -45,7 +38,7 @@ export default function RootLayout({
       lang="ar"
       dir="rtl"
       suppressHydrationWarning
-      className={`${ibmPlexArabic.variable} ${cairo.variable} scroll-smooth`}
+      className={`${cairo.variable} scroll-smooth`}
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
