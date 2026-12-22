@@ -148,6 +148,7 @@ export function AdminLayoutShell({
   const [mobileOpen, setMobileOpen] = useState(false);
   const [isRail, setIsRail] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [pendingHref, setPendingHref] = useState<string | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [alertsOpen, setAlertsOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -382,12 +383,15 @@ export function AdminLayoutShell({
     []
   );
 
-  // Auto-open "أدوات إضافية" when user navigates to one of its pages
+  // Clear optimistic pending route once Next.js finishes navigating
   useEffect(() => {
+    setPendingHref(null);
     if (MORE_TOOLS_NAV.some((item) => item.href === pathname)) {
       setMoreOpen(true);
     }
   }, [pathname]);
+
+  const activeNavHref = pendingHref ?? pathname;
 
   const currentPageLabel = useMemo(() => {
     const found = allNavItems.find((item) => item.href === pathname);
@@ -625,68 +629,84 @@ export function AdminLayoutShell({
     </motion.div>
   );
 
+  const renderNavItem = (
+    item: { href: string; label: string; icon: typeof LayoutDashboard },
+    collapsed: boolean
+  ) => {
+    const Icon = item.icon;
+    const active = activeNavHref === item.href;
+    const badgeCount = badgeCountByHref[item.href] ?? 0;
+    return (
+      <Link
+        key={item.href}
+        href={item.href}
+        title={collapsed ? item.label : undefined}
+        aria-current={active ? "page" : undefined}
+        onClick={() => {
+          setPendingHref(item.href);
+          setMobileOpen(false);
+        }}
+        className={`group relative z-[1] flex items-center ${collapsed
+            ? "justify-center w-[52px] mx-auto px-0"
+            : "gap-3 px-3"
+          } h-[42px] rounded-[14px] text-[13.5px] font-semibold transition-colors duration-150 ${active
+            ? "text-white"
+            : "text-etaam-ink-2 hover:bg-[#7f7f7f]/10 hover:text-etaam-ink"
+          }`}
+      >
+        {active ? (
+          <motion.span
+            layoutId={collapsed ? "etaamRailPill" : "etaamSnavPill"}
+            className="pointer-events-none absolute inset-0 rounded-[14px] etaam-nav-active -z-[1]"
+            transition={{
+              type: "spring",
+              stiffness: 360,
+              damping: 32,
+              mass: 0.85,
+            }}
+          />
+        ) : null}
+        <Icon
+          className={`relative z-10 h-[18px] w-[18px] shrink-0 transition-colors duration-150 ${active
+              ? "text-white"
+              : "text-etaam-ink-muted group-hover:text-etaam-ink"
+            }`}
+        />
+        {!collapsed ? (
+          <span className="relative z-10 flex-1 truncate">{item.label}</span>
+        ) : null}
+        {badgeCount > 0 ? (
+          collapsed ? (
+            <span className="absolute top-2 left-2.5 z-20 h-2 w-2 rounded-full bg-etaam-primary ring-2 ring-etaam-side" />
+          ) : (
+            <span
+              className={`relative z-10 min-w-[22px] h-5 px-1.5 rounded-full text-[11px] font-bold flex items-center justify-center tabular-nums transition-colors ${active
+                  ? "bg-black/20 text-white"
+                  : "bg-etaam-card-3 text-etaam-ink-2"
+                }`}
+            >
+              {badgeCount > 99 ? "99+" : badgeCount}
+            </span>
+          )
+        ) : null}
+      </Link>
+    );
+  };
+
   const renderNavGroup = (
     items: typeof OPERATIONS_NAV,
     collapsed: boolean,
     sectionLabel?: string
   ) => (
-    <div className="space-y-1">
-      {sectionLabel && !collapsed ? (
-        <p className="etaam-section-label px-3 pb-1.5">{sectionLabel}</p>
+    <div className="space-y-0.5">
+      {sectionLabel ? (
+        collapsed ? (
+          <div className="h-px bg-etaam-border mx-3 my-2.5" />
+        ) : (
+          <p className="etaam-section-label px-3 pt-2 pb-1.5">{sectionLabel}</p>
+        )
       ) : null}
-      {items.map((item) => {
-        const Icon = item.icon;
-        const active = pathname === item.href;
-        const badgeCount = badgeCountByHref[item.href] ?? 0;
-        return (
-          <Link
-            key={item.href}
-            href={item.href}
-            title={collapsed ? item.label : undefined}
-            onClick={() => setMobileOpen(false)}
-            className={`group relative flex items-center ${
-              collapsed ? "justify-center px-2 py-2.5" : "gap-3 px-3 py-2.5"
-            } rounded-xl text-[13.5px] font-semibold transition-colors duration-150 ${
-              active
-                ? "text-white"
-                : "text-etaam-ink-muted hover:bg-etaam-soft hover:text-etaam-ink"
-            }`}
-          >
-            {active ? (
-              <motion.span
-                layoutId={collapsed ? "etaamRailActive" : "etaamSidebarActive"}
-                className="absolute inset-0 rounded-xl etaam-nav-active"
-                transition={{ type: "spring", stiffness: 400, damping: 34 }}
-              />
-            ) : null}
-            <Icon
-              className={`relative z-10 h-[18px] w-[18px] shrink-0 transition-colors ${
-                active
-                  ? "text-white"
-                  : "text-etaam-ink-muted group-hover:text-etaam-ink"
-              }`}
-            />
-            {!collapsed ? (
-              <span className="relative z-10 flex-1 truncate">{item.label}</span>
-            ) : null}
-            {badgeCount > 0 ? (
-              collapsed ? (
-                <span className="absolute top-1.5 left-2 z-20 h-2 w-2 rounded-full bg-etaam-primary ring-2 ring-etaam-side" />
-              ) : (
-                <span
-                  className={`relative z-10 min-w-[22px] h-5 px-1.5 rounded-full text-[10.5px] font-extrabold flex items-center justify-center tabular-nums ${
-                    active
-                      ? "bg-white/25 text-white"
-                      : "bg-etaam-soft text-etaam-ink-2 border border-etaam-border"
-                  }`}
-                >
-                  {badgeCount > 99 ? "99+" : badgeCount}
-                </span>
-              )
-            ) : null}
-          </Link>
-        );
-      })}
+      {items.map((item) => renderNavItem(item, collapsed))}
     </div>
   );
 
@@ -694,11 +714,10 @@ export function AdminLayoutShell({
     <div className="flex flex-col h-full bg-etaam-side">
       {/* Brand Header */}
       <div
-        className={`flex items-center ${
-          collapsed
+        className={`flex items-center ${collapsed
             ? "flex-col gap-3 px-2 py-4 justify-center"
             : "px-4 pt-5 pb-4 justify-between gap-2"
-        }`}
+          }`}
       >
         <Link
           href="/dashboard"
@@ -735,9 +754,8 @@ export function AdminLayoutShell({
           href="/bins"
           onClick={() => setMobileOpen(false)}
           title="إضافة حاوية جديدة"
-          className={`flex items-center ${
-            collapsed ? "justify-center h-10 w-full" : "justify-between px-3.5 h-10"
-          } rounded-xl border border-etaam-border-2 bg-etaam-surface hover:bg-etaam-soft text-etaam-ink text-xs font-bold transition-all`}
+          className={`flex items-center ${collapsed ? "justify-center h-10 w-full" : "justify-between px-3.5 h-10"
+            } rounded-xl border border-etaam-border-2 bg-etaam-surface hover:bg-etaam-soft text-etaam-ink text-xs font-bold transition-all`}
         >
           <span className="inline-flex items-center gap-2">
             <Plus className="h-4 w-4 text-etaam-primary" />
@@ -751,111 +769,90 @@ export function AdminLayoutShell({
         </Link>
       </div>
 
-      {/* Navigation Sections (Exact Ignara Airy Layout — zero clutter) */}
-      <nav className={`flex-1 ${collapsed ? "px-2.5" : "px-3.5"} space-y-5 overflow-y-auto pb-3`}>
-        {renderNavGroup(OPERATIONS_NAV, collapsed, "العمليات")}
+      {/* Unified Navigation (Exact Ignara .snav: single gliding pill across ALL items including Settings & Support) */}
+      <nav
+        className={`relative flex-1 flex flex-col ${collapsed ? "px-2" : "px-3.5"
+          } overflow-y-auto pb-3`}
+      >
+        <div className="space-y-3">
+          {renderNavGroup(OPERATIONS_NAV, collapsed, "العمليات")}
 
-        <div className="border-t border-etaam-border pt-4 space-y-1">
-          {renderNavGroup(GOVERNANCE_NAV, collapsed, "المتابعة والإدارة")}
+          <div className="space-y-0.5">
+            {renderNavGroup(GOVERNANCE_NAV, collapsed, "المتابعة والإدارة")}
 
-          {/* Collapsible "أدوات إضافية" for secondary pages */}
-          <button
-            type="button"
-            onClick={() => setMoreOpen((prev) => !prev)}
-            title={collapsed ? "أدوات إضافية" : undefined}
-            className={`w-full flex items-center ${
-              collapsed ? "justify-center px-2 py-2.5" : "gap-3 px-3 py-2"
-            } rounded-xl text-[13px] font-semibold text-etaam-ink-muted hover:bg-etaam-soft hover:text-etaam-ink transition-colors`}
+            {/* Collapsible "أدوات إضافية" for secondary pages */}
+            <button
+              type="button"
+              onClick={() => setMoreOpen((prev) => !prev)}
+              title={collapsed ? "أدوات إضافية" : undefined}
+              className={`w-full flex items-center ${collapsed
+                  ? "justify-center w-[52px] mx-auto px-0"
+                  : "gap-3 px-3"
+                } h-[40px] rounded-[14px] text-[13px] font-semibold text-etaam-ink-muted hover:bg-[#7f7f7f]/10 hover:text-etaam-ink transition-colors`}
+            >
+              <MoreHorizontal className="h-[18px] w-[18px] shrink-0" />
+              {!collapsed ? (
+                <>
+                  <span className="flex-1 text-right">أدوات إضافية</span>
+                  <ChevronDown
+                    className={`h-3.5 w-3.5 transition-transform duration-200 ${moreOpen ? "rotate-180" : ""
+                      }`}
+                  />
+                </>
+              ) : null}
+            </button>
+
+            <AnimatePresence initial={false}>
+              {moreOpen ? (
+                <motion.div
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: "auto" }}
+                  exit={{ opacity: 0, height: 0 }}
+                  transition={{ duration: 0.18 }}
+                  className="overflow-hidden"
+                >
+                  {renderNavGroup(MORE_TOOLS_NAV, collapsed)}
+                </motion.div>
+              ) : null}
+            </AnimatePresence>
+          </div>
+        </div>
+
+        {/* Footer nav pinned with margin-top:auto (Exact Ignara .snav__group--foot) */}
+        <div className="mt-auto pt-4 space-y-0.5">
+          {renderNavItem(
+            { href: "/settings", label: "الإعدادات", icon: Settings },
+            collapsed
+          )}
+          {renderNavItem(
+            { href: "/support", label: "خدمة العملاء", icon: Headphones },
+            collapsed
+          )}
+          <Link
+            href="/"
+            title="عرض الموقع التعريفي"
+            onClick={() => setMobileOpen(false)}
+            className={`flex items-center ${collapsed
+                ? "justify-center w-[52px] mx-auto px-0"
+                : "gap-3 px-3"
+              } h-[40px] rounded-[14px] text-[13px] font-semibold text-etaam-ink-muted hover:text-etaam-ink hover:bg-[#7f7f7f]/10 transition-colors`}
           >
-            <MoreHorizontal className="h-[18px] w-[18px] shrink-0" />
-            {!collapsed ? (
-              <>
-                <span className="flex-1 text-right">أدوات إضافية</span>
-                <ChevronDown
-                  className={`h-3.5 w-3.5 transition-transform duration-200 ${
-                    moreOpen ? "rotate-180" : ""
-                  }`}
-                />
-              </>
-            ) : null}
-          </button>
-
-          <AnimatePresence initial={false}>
-            {moreOpen ? (
-              <motion.div
-                initial={{ opacity: 0, height: 0 }}
-                animate={{ opacity: 1, height: "auto" }}
-                exit={{ opacity: 0, height: 0 }}
-                transition={{ duration: 0.18 }}
-                className="overflow-hidden pt-0.5"
-              >
-                {renderNavGroup(MORE_TOOLS_NAV, collapsed)}
-              </motion.div>
-            ) : null}
-          </AnimatePresence>
+            <Globe className="h-[18px] w-[18px] shrink-0" />
+            {!collapsed ? <span>الموقع التعريفي</span> : null}
+          </Link>
         </div>
       </nav>
 
-      {/* Bottom Footer matching Ignara 1:1 (Settings / Support / Status Ring) */}
-      <div className={`${collapsed ? "px-2.5 py-3" : "px-3.5 py-3.5"} border-t border-etaam-border space-y-1`}>
-        <Link
-          href="/settings"
-          title="الإعدادات"
-          onClick={() => setMobileOpen(false)}
-          className={`relative flex items-center ${
-            collapsed ? "justify-center p-2.5" : "gap-3 px-3 py-2"
-          } rounded-xl text-[13px] font-semibold transition-colors ${
-            pathname === "/settings"
-              ? "text-white etaam-nav-active"
-              : "text-etaam-ink-muted hover:text-etaam-ink hover:bg-etaam-soft"
-          }`}
-        >
-          <Settings className="h-[18px] w-[18px] shrink-0" />
-          {!collapsed ? <span>الإعدادات</span> : null}
-        </Link>
-
-        <Link
-          href="/support"
-          title="خدمة العملاء"
-          onClick={() => setMobileOpen(false)}
-          className={`relative flex items-center ${
-            collapsed ? "justify-center p-2.5" : "gap-3 px-3 py-2"
-          } rounded-xl text-[13px] font-semibold transition-colors ${
-            pathname === "/support"
-              ? "text-white etaam-nav-active"
-              : "text-etaam-ink-muted hover:text-etaam-ink hover:bg-etaam-soft"
-          }`}
-        >
-          <Headphones className="h-[18px] w-[18px] shrink-0" />
-          {!collapsed ? (
-            <>
-              <span className="flex-1">خدمة العملاء</span>
-              {(badgeCountByHref["/support"] ?? 0) > 0 ? (
-                <span className="min-w-[20px] h-5 px-1.5 rounded-full text-[10px] font-extrabold flex items-center justify-center bg-etaam-soft text-etaam-ink-2 border border-etaam-border tabular-nums">
-                  {badgeCountByHref["/support"]}
-                </span>
-              ) : null}
-            </>
-          ) : null}
-        </Link>
-
-        <Link
-          href="/"
-          title="عرض الموقع التعريفي"
-          onClick={() => setMobileOpen(false)}
-          className={`flex items-center ${
-            collapsed ? "justify-center p-2.5" : "gap-3 px-3 py-2"
-          } rounded-xl text-[13px] font-semibold text-etaam-ink-muted hover:text-etaam-ink hover:bg-etaam-soft transition-colors`}
-        >
-          <Globe className="h-[18px] w-[18px] shrink-0" />
-          {!collapsed ? <span>الموقع التعريفي</span> : null}
-        </Link>
-
-        {!collapsed ? (
+      {/* Bottom Live Status Ring Card (Matches Ignara .today card) */}
+      {!collapsed ? (
+        <div className="px-3.5 pb-3.5">
           <Link
             href="/reports"
-            onClick={() => setMobileOpen(false)}
-            className="mt-2.5 flex items-center gap-3 rounded-2xl bg-etaam-surface border border-etaam-border p-3 hover:border-etaam-border-2 transition-colors"
+            onClick={() => {
+              setPendingHref("/reports");
+              setMobileOpen(false);
+            }}
+            className="flex items-center gap-3 rounded-2xl bg-etaam-surface border border-etaam-border p-3 hover:border-etaam-border-2 transition-colors"
           >
             <div className="relative h-10 w-10 rounded-full border-[3px] border-etaam-card-3 flex items-center justify-center shrink-0">
               <span
@@ -877,8 +874,8 @@ export function AdminLayoutShell({
               </p>
             </div>
           </Link>
-        ) : null}
-      </div>
+        </div>
+      ) : null}
     </div>
   );
 
@@ -1111,11 +1108,10 @@ export function AdminLayoutShell({
                 }}
                 aria-label="التنبيهات"
                 aria-expanded={alertsOpen}
-                className={`relative h-9 w-9 rounded-xl border flex items-center justify-center transition-colors ${
-                  alertsOpen
+                className={`relative h-9 w-9 rounded-xl border flex items-center justify-center transition-colors ${alertsOpen
                     ? "bg-etaam-soft border-etaam-border-2 text-etaam-ink"
                     : "bg-etaam-surface border-etaam-border hover:bg-etaam-soft text-etaam-ink-2"
-                }`}
+                  }`}
               >
                 <Bell className="h-4 w-4" />
                 {totalAlerts > 0 ? (
@@ -1136,11 +1132,10 @@ export function AdminLayoutShell({
                   setProfileOpen((prev) => !prev);
                 }}
                 aria-expanded={profileOpen}
-                className={`flex items-center gap-2.5 pl-2.5 pr-1.5 py-1 rounded-full border transition-colors ${
-                  profileOpen
+                className={`flex items-center gap-2.5 pl-2.5 pr-1.5 py-1 rounded-full border transition-colors ${profileOpen
                     ? "bg-etaam-soft border-etaam-border-2"
                     : "bg-etaam-surface border-etaam-border hover:bg-etaam-soft"
-                }`}
+                  }`}
               >
                 <div className="relative h-7 w-7 rounded-full bg-[#e8b8a2] text-[#1d1e21] flex items-center justify-center text-xs font-extrabold shrink-0">
                   {initials}
@@ -1155,9 +1150,8 @@ export function AdminLayoutShell({
                   </p>
                 </div>
                 <ChevronDown
-                  className={`h-3.5 w-3.5 text-etaam-ink-muted transition-transform ${
-                    profileOpen ? "rotate-180" : ""
-                  }`}
+                  className={`h-3.5 w-3.5 text-etaam-ink-muted transition-transform ${profileOpen ? "rotate-180" : ""
+                    }`}
                 />
               </button>
               <AnimatePresence>{profileOpen ? renderProfilePopover() : null}</AnimatePresence>
@@ -1182,11 +1176,10 @@ export function AdminLayoutShell({
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={`relative flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-[16px] text-[10.5px] font-bold transition-all ${
-                    active
+                  className={`relative flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-[16px] text-[10.5px] font-bold transition-all ${active
                       ? "bg-etaam-primary text-[#1d1e21] shadow-sm"
                       : "text-etaam-ink-muted hover:text-etaam-ink"
-                  }`}
+                    }`}
                 >
                   <Icon className="h-[18px] w-[18px] shrink-0" />
                   <span className="truncate max-w-full leading-none">
