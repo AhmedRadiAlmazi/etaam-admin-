@@ -47,10 +47,19 @@ const ALLOWED_STATUSES = [
   "pending_deposit",
   "available",
   "claimed",
+  "cancelled",
+  "withdrawn",
   "expired",
   "reported",
   "deleted",
 ];
+
+const TERMINAL_STATUSES = new Set([
+  "claimed",
+  "cancelled",
+  "withdrawn",
+  "expired",
+]);
 
 export async function PATCH(request: Request) {
   const admin = await verifyAdminRequest(request.headers.get("authorization"));
@@ -68,6 +77,7 @@ export async function PATCH(request: Request) {
   const editedTitle = typeof body.title === "string" ? body.title.trim() : undefined;
   const editedDescription =
     typeof body.description === "string" ? body.description.trim() : undefined;
+  const reason = typeof body.reason === "string" ? body.reason.trim() : "";
 
   if (!id || id.includes("/")) {
     return NextResponse.json({ error: "معرف الإعلان غير صالح" }, { status: 400 });
@@ -88,6 +98,26 @@ export async function PATCH(request: Request) {
   const prevData = existingSnap.data() ?? {};
   const prevStatus = String(prevData.status ?? "");
   const status = rawStatus || prevStatus;
+  const isStatusChange = Boolean(rawStatus) && rawStatus !== prevStatus;
+  const isExceptionalStatusCorrection =
+    isStatusChange &&
+    (TERMINAL_STATUSES.has(prevStatus) ||
+      (status === "claimed" || status === "cancelled" || status === "withdrawn"));
+
+  if (isExceptionalStatusCorrection) {
+    if (admin.role !== "super_admin") {
+      return NextResponse.json(
+        { error: "تصحيح الحالات الاستثنائية أو النهائية متاح للمدير العام (Super Admin) فقط." },
+        { status: 403 }
+      );
+    }
+    if (reason.length < 5) {
+      return NextResponse.json(
+        { error: "يجب إدخال سبب واضح (5 أحرف على الأقل) لتصحيح حالة الإعلان استثنائياً." },
+        { status: 400 }
+      );
+    }
+  }
   const title = editedTitle && editedTitle.length >= 2 ? editedTitle : String(prevData.title ?? id);
   const binId = typeof prevData.binId === "string" ? prevData.binId : "";
   const donorUid =
@@ -275,9 +305,13 @@ export async function PATCH(request: Request) {
     action: "update",
     resource: "food",
     resourceId: id,
+    previousValue: { status: prevStatus },
+    newValue: { status, ...(reason ? { reason } : {}) },
     summary: isRestored
       ? `استعادة المنشور (${title}) إلى ${status}${apologySent ? " مع إرسال إشعار اعتذار للناشر" : ""}`
-      : `تغيير حالة إعلان الطعام (${title}) إلى ${status}`,
+      : isExceptionalStatusCorrection
+        ? `تصحيح حالة استثنائي لإعلان الطعام (${title}) من ${prevStatus} إلى ${status} — السبب: ${reason}`
+        : `تغيير حالة إعلان الطعام (${title}) إلى ${status}`,
   });
 
   revalidateTag(ADMIN_CACHE_TAGS.bins);
@@ -298,6 +332,12 @@ export async function DELETE(request: Request) {
   const { searchParams } = new URL(request.url);
   const id = searchParams.get("id")?.trim() ?? "";
   const permanent = searchParams.get("permanent") === "true";
+  if (permanent && admin.role !== "super_admin") {
+    return NextResponse.json(
+      { error: "الحذف النهائي من الأرشيف متاح للمدير العام (Super Admin) فقط." },
+      { status: 403 }
+    );
+  }
   if (!id || id.includes("/")) {
     return NextResponse.json({ error: "معرف الإعلان غير صالح" }, { status: 400 });
   }

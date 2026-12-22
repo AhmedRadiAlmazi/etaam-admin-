@@ -403,6 +403,7 @@ export interface AppSettingsRecord {
   searchRadiusKm: number;
   maxPendingDepositMinutes: number;
   defaultFoodExpiryMinutes: number;
+  postClaimReportWindowMinutes: number;
   autoReportThreshold: number;
   enableUserAccounts: boolean;
   maintenanceMode: boolean;

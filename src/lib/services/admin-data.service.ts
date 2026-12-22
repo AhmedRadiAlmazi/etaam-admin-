@@ -842,6 +842,13 @@ async function fetchAppSettingsUncached(): Promise<AppSettingsRecord | null> {
       d.defaultFoodExpiryMinutes >= 15
         ? Math.round(d.defaultFoodExpiryMinutes)
         : 240,
+    postClaimReportWindowMinutes:
+      typeof d.postClaimReportWindowMinutes === "number" &&
+      Number.isFinite(d.postClaimReportWindowMinutes) &&
+      d.postClaimReportWindowMinutes >= 1 &&
+      d.postClaimReportWindowMinutes <= 10080
+        ? Math.round(d.postClaimReportWindowMinutes)
+        : 4320,
     autoReportThreshold: Number(d.autoReportThreshold ?? 2),
     enableUserAccounts: Boolean(d.enableUserAccounts),
     maintenanceMode: Boolean(d.maintenanceMode),

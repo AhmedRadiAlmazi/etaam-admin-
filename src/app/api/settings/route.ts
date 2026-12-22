@@ -32,6 +32,10 @@ export async function PUT(request: Request) {
   const searchRadiusKm = Number(body.searchRadiusKm);
   const maxPendingDepositMinutes = Number(body.maxPendingDepositMinutes);
   const autoReportThreshold = Number(body.autoReportThreshold);
+  const hasPostClaimWindow = body.postClaimReportWindowMinutes !== undefined;
+  const postClaimReportWindowMinutes = hasPostClaimWindow
+    ? Number(body.postClaimReportWindowMinutes)
+    : 4320;
 
   if (
     !Number.isFinite(searchRadiusKm) ||
@@ -40,10 +44,13 @@ export async function PUT(request: Request) {
     !Number.isFinite(maxPendingDepositMinutes) ||
     maxPendingDepositMinutes < 10 ||
     !Number.isFinite(autoReportThreshold) ||
-    autoReportThreshold < 1
+    autoReportThreshold < 1 ||
+    !Number.isFinite(postClaimReportWindowMinutes) ||
+    postClaimReportWindowMinutes < 1 ||
+    postClaimReportWindowMinutes > 10080
   ) {
     return NextResponse.json(
-      { error: "قيم الإعدادات خارج النطاق المسموح" },
+      { error: "قيم الإعدادات خارج النطاق المسموح (نافذة الإبلاغ بعد الاستلام: 1 إلى 10080 دقيقة)." },
       { status: 400 }
     );
   }
@@ -102,6 +109,7 @@ export async function PUT(request: Request) {
         searchRadiusKm,
         maxPendingDepositMinutes: Math.round(maxPendingDepositMinutes),
         autoReportThreshold: Math.round(autoReportThreshold),
+        postClaimReportWindowMinutes: Math.round(postClaimReportWindowMinutes),
         enableUserAccounts,
         maintenanceMode: Boolean(body.maintenanceMode),
         safetyNoticeAr:

@@ -7,6 +7,7 @@ import {
   verifyAppCheckHeader,
 } from "@/lib/firebase/admin";
 import { runExpirationSweep } from "@/lib/services/expiration.service";
+import { buildClaimedOwnerNotification } from "@/lib/services/listing-relationship.service";
 import { deliverNotificationReliably } from "@/lib/services/notification-delivery.service";
 import { checkRateLimit } from "@/lib/services/rate-limit.service";
 import {
@@ -18,7 +19,7 @@ import {
   resolveExpirationPolicy,
 } from "@/lib/utils/expiration-policy";
 
-type FoodEventType = "deposited" | "claimed";
+type FoodEventType = "deposited" | "claimed" | "withdrawn";
 
 function toDateSafe(value: unknown): Date {
   if (value && typeof (value as { toDate?: () => Date }).toDate === "function") {
@@ -118,7 +119,7 @@ export async function POST(request: Request) {
   if (
     !foodItemId ||
     foodItemId.includes("/") ||
-    (event !== "deposited" && event !== "claimed")
+    (event !== "deposited" && event !== "claimed" && event !== "withdrawn")
   ) {
     return NextResponse.json({ error: "بيانات الطلب غير صالحة." }, { status: 400 });
   }
@@ -258,9 +259,76 @@ export async function POST(request: Request) {
     });
   }
 
+  if (event === "withdrawn") {
+    // Atomic food sync + bin decrement inside ONE transaction when owner safely withdraws
+    let shouldDecrement = false;
+    let found = false;
+
+    await db.runTransaction(async (tx) => {
+      const snap = await tx.get(foodRef);
+      if (!snap.exists) return;
+      const data = snap.data() ?? {};
+      if (data.status !== "withdrawn" || data.donorUid !== decoded.uid) {
+        return;
+      }
+      found = true;
+      const binId = typeof data.binId === "string" ? data.binId.trim() : "";
+
+      if (data.binCountSynced !== "withdrawn") {
+        let binRef: FirebaseFirestore.DocumentReference | null = null;
+        let currentCount = 0;
+
+        if (binId && !binId.includes("/")) {
+          binRef = db.collection("bins").doc(binId);
+          const binSnap = await tx.get(binRef);
+          if (binSnap.exists) {
+            currentCount = Number(binSnap.data()?.availableFoodCount ?? 0);
+          } else {
+            binRef = null;
+          }
+        }
+
+        shouldDecrement = true;
+        tx.update(foodRef, {
+          binCountSynced: "withdrawn",
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+        tx.set(
+          db.collection("food_items_private").doc(foodItemId),
+          {
+            donorUid: decoded.uid,
+            withdrawnByUid: decoded.uid,
+            updatedAt: FieldValue.serverTimestamp(),
+          },
+          { merge: true }
+        );
+
+        if (binRef) {
+          tx.update(binRef, {
+            availableFoodCount: Math.max(0, currentCount - 1),
+            updatedAt: FieldValue.serverTimestamp(),
+          });
+        }
+      }
+    });
+
+    if (!found) {
+      return NextResponse.json(
+        { error: "الوجبة غير موجودة أو غير مسحوبة من صاحب الإعلان." },
+        { status: 404 }
+      );
+    }
+
+    return NextResponse.json({
+      ok: true,
+      binDecremented: shouldDecrement,
+    });
+  }
+
   // event === "claimed" — atomic food sync + bin decrement inside ONE transaction
   let shouldDecrement = false;
   let found = false;
+  let claimedFoodData: FirebaseFirestore.DocumentData | null = null;
 
   await db.runTransaction(async (tx) => {
     const snap = await tx.get(foodRef);
@@ -270,6 +338,7 @@ export async function POST(request: Request) {
       return;
     }
     found = true;
+    claimedFoodData = data;
     const binId = typeof data.binId === "string" ? data.binId.trim() : "";
 
     if (data.binCountSynced !== "claimed") {
@@ -291,6 +360,16 @@ export async function POST(request: Request) {
         binCountSynced: "claimed",
         updatedAt: FieldValue.serverTimestamp(),
       });
+      tx.set(
+        db.collection("food_items_private").doc(foodItemId),
+        {
+          donorUid: typeof data.donorUid === "string" ? data.donorUid : "",
+          claimedByUid: decoded.uid,
+          claimedAt: data.claimedAt ?? FieldValue.serverTimestamp(),
+          updatedAt: FieldValue.serverTimestamp(),
+        },
+        { merge: true }
+      );
 
       if (binRef) {
         tx.update(binRef, {
@@ -301,11 +380,51 @@ export async function POST(request: Request) {
     }
   });
 
-  if (!found) {
+  if (!found || !claimedFoodData) {
     return NextResponse.json(
       { error: "الوجبة غير موجودة أو غير مستلمة من هذا المستخدم." },
       { status: 404 }
     );
+  }
+
+  // Send privacy-safe idempotent notification ONLY to the owner AFTER transaction commits
+  const claimedData = claimedFoodData as Record<string, unknown>;
+  const donorUid =
+    typeof claimedData.donorUid === "string" ? claimedData.donorUid.trim() : "";
+  let createdNotification = false;
+  let pushSent = false;
+
+  if (donorUid && donorUid !== decoded.uid) {
+    const ownerSnap = await db.collection("users").doc(donorUid).get().catch(() => null);
+    const ownerData = ownerSnap?.data() ?? {};
+    const ownerFcmToken =
+      typeof ownerData.fcmToken === "string" ? ownerData.fcmToken.trim() : "";
+    const ownerNotificationsEnabled = ownerData.notificationsEnabled !== false;
+
+    const notif = buildClaimedOwnerNotification({
+      foodItemId,
+      donorUid,
+      foodTitle: typeof claimedData.title === "string" ? claimedData.title : null,
+      binId: typeof claimedData.binId === "string" ? claimedData.binId : null,
+    });
+
+    const delivery = await deliverNotificationReliably(db, messaging, {
+      dedupeKey: notif.dedupeKey,
+      notificationType: notif.notificationType,
+      title: notif.title,
+      body: notif.body,
+      foodItemId: notif.foodItemId,
+      binId: notif.binId,
+      recipientUid: notif.recipientUid,
+      fcmToken: ownerNotificationsEnabled && ownerFcmToken ? ownerFcmToken : null,
+      data: {
+        type: notif.notificationType,
+        foodItemId: notif.foodItemId,
+        ...(notif.binId ? { binId: notif.binId } : {}),
+      },
+    });
+    createdNotification = delivery.createdNotification;
+    pushSent = delivery.pushSent;
   }
 
   // Opportunistic lease-guarded expiration sweep (non-fatal)
@@ -314,5 +433,7 @@ export async function POST(request: Request) {
   return NextResponse.json({
     ok: true,
     binDecremented: shouldDecrement,
+    createdNotification,
+    pushSent,
   });
 }

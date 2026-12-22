@@ -31,6 +31,8 @@ export function SettingsManager({
   const [autoReportThreshold, setAutoReportThreshold] = useState(
     String(initialSettings?.autoReportThreshold ?? 2)
   );
+  const [postClaimReportWindowMinutes, setPostClaimReportWindowMinutes] =
+    useState(String(initialSettings?.postClaimReportWindowMinutes ?? 4320));
   const [enableUserAccounts, setEnableUserAccounts] = useState(
     Boolean(initialSettings?.enableUserAccounts)
   );
@@ -78,6 +80,7 @@ export function SettingsManager({
           searchRadiusKm: Number(searchRadiusKm),
           maxPendingDepositMinutes: Number(maxPendingDepositMinutes),
           autoReportThreshold: Number(autoReportThreshold),
+          postClaimReportWindowMinutes: Number(postClaimReportWindowMinutes),
           enableUserAccounts,
           maintenanceMode,
           safetyNoticeAr,
@@ -153,6 +156,24 @@ export function SettingsManager({
               onChange={(e) => setAutoReportThreshold(e.target.value)}
               className="etaam-input tabular-nums"
             />
+          </div>
+
+          <div className="sm:col-span-3">
+            <label className="block text-xs font-semibold text-etaam-ink mb-1.5">
+              نافذة الإبلاغ بعد الاستلام (دقيقة — الافتراضي 4320 = 72 ساعة)
+            </label>
+            <input
+              type="number"
+              min="1"
+              max="10080"
+              disabled={!canEdit}
+              value={postClaimReportWindowMinutes}
+              onChange={(e) => setPostClaimReportWindowMinutes(e.target.value)}
+              className="etaam-input tabular-nums"
+            />
+            <p className="text-[11px] text-etaam-ink-muted mt-1">
+              يُسمح للمستلم المؤكّد بإرسال بلاغ سلامة غذائية خلال هذه المدة من وقت الاستلام المؤكّد (من 1 دقيقة إلى 10080 دقيقة / 7 أيام). يبقى التواصل مع خدمة العملاء متاحاً دائماً بعد انتهاء النافذة.
+            </p>
           </div>
         </div>
 

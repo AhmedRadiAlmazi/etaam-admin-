@@ -248,6 +248,7 @@ export async function executeSecureOwnershipTransfer(
   }
 
   // Collect eligible food items strictly from verifiedUid and (if verified) verifiedAnonymousUid
+  // Includes both donor-owned items (`donorUid`) AND claimed items (`claimedByUid`).
   const queries = [
     db
       .collection("food_items")
@@ -256,6 +257,7 @@ export async function executeSecureOwnershipTransfer(
       .get(),
   ];
 
+  let claimedByAnonQuery: Promise<FirebaseFirestore.QuerySnapshot> | null = null;
   if (hasDistinctAnonTransfer && verifiedAnonymousUid) {
     queries.push(
       db
@@ -264,9 +266,17 @@ export async function executeSecureOwnershipTransfer(
         .limit(100)
         .get()
     );
+    claimedByAnonQuery = db
+      .collection("food_items")
+      .where("claimedByUid", "==", verifiedAnonymousUid)
+      .limit(100)
+      .get();
   }
 
-  const snapshots = await Promise.all(queries);
+  const [snapshots, claimedByAnonSnap] = await Promise.all([
+    Promise.all(queries),
+    claimedByAnonQuery ?? Promise.resolve(null),
+  ]);
   const candidateDocs = new Map<string, FirebaseFirestore.QueryDocumentSnapshot>();
   for (const snap of snapshots) {
     for (const doc of snap.docs) {
@@ -276,6 +286,7 @@ export async function executeSecureOwnershipTransfer(
 
   const batch = db.batch();
   let attributedCount = 0;
+  let attributedClaimedCount = 0;
   let totalUserMeals = 0;
 
   for (const doc of candidateDocs.values()) {
@@ -303,12 +314,49 @@ export async function executeSecureOwnershipTransfer(
       batch.update(doc.ref, {
         donorUid: verifiedUid,
         donorHasAccount: true,
-        ...(deviceId ? { donorDeviceId: deviceId } : {}),
-        ...(verifiedEmail ? { donorEmail: verifiedEmail } : {}),
         ...(displayName ? { donorDisplayName: displayName } : {}),
+        // Strip sensitive PII from public food_items document
+        donorEmail: FieldValue.delete(),
+        donorDeviceId: FieldValue.delete(),
         attributedAt: FieldValue.serverTimestamp(),
         updatedAt: FieldValue.serverTimestamp(),
       });
+      batch.set(
+        db.collection("food_items_private").doc(doc.id),
+        {
+          donorUid: verifiedUid,
+          ...(deviceId
+            ? { donorDeviceId: deviceId }
+            : data.donorDeviceId
+              ? { donorDeviceId: data.donorDeviceId }
+              : {}),
+          ...(verifiedEmail ? { donorEmail: verifiedEmail } : {}),
+          updatedAt: FieldValue.serverTimestamp(),
+        },
+        { merge: true }
+      );
+    }
+  }
+
+  // Also transfer `claimedByUid` for items claimed during the cryptographically verified anonymous session.
+  // Never touches items claimed by any other UID.
+  if (claimedByAnonSnap && verifiedAnonymousUid && hasDistinctAnonTransfer) {
+    for (const doc of claimedByAnonSnap.docs) {
+      const data = doc.data();
+      if (data.claimedByUid !== verifiedAnonymousUid) continue;
+      attributedClaimedCount += 1;
+      batch.update(doc.ref, {
+        claimedByUid: verifiedUid,
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+      batch.set(
+        db.collection("food_items_private").doc(doc.id),
+        {
+          claimedByUid: verifiedUid,
+          updatedAt: FieldValue.serverTimestamp(),
+        },
+        { merge: true }
+      );
     }
   }
 
@@ -351,6 +399,7 @@ export async function executeSecureOwnershipTransfer(
       {
         status: "completed",
         attributedCount,
+        attributedClaimedCount,
         totalUserMeals,
         completedAt: FieldValue.serverTimestamp(),
         updatedAt: FieldValue.serverTimestamp(),

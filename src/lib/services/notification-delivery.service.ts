@@ -6,6 +6,7 @@ export interface NotificationDeliveryPayload {
   dedupeKey: string;
   notificationType:
     | "new_food_nearby"
+    | "food_claimed"
     | "food_expiring"
     | "system"
     | "violation_warning"
