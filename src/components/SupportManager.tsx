@@ -595,6 +595,26 @@ export function SupportManager({
                   </p>
                 ) : (
                   messages.map((msg) => {
+                    if (msg.senderRole === "system") {
+                      return (
+                        <div
+                          key={msg.id}
+                          className="my-4 flex items-center gap-3"
+                        >
+                          <div className="flex-1 h-px bg-emerald-500/30" />
+                          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25">
+                            <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                            <span>{msg.text}</span>
+                            {msg.createdAt ? (
+                              <span className="opacity-75">
+                                • {formatShortTime(msg.createdAt)}
+                              </span>
+                            ) : null}
+                          </span>
+                          <div className="flex-1 h-px bg-emerald-500/30" />
+                        </div>
+                      );
+                    }
                     const isAdmin = msg.senderRole === "admin";
                     return (
                       <div

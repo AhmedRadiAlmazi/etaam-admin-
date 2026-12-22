@@ -132,8 +132,15 @@ export async function PATCH(
   };
   const summaryParts: string[] = [];
 
+  const chatRef = db.collection("support_chats").doc(chatId);
+
   if (body.status === "open" || body.status === "resolved") {
     updates.status = body.status;
+    if (body.status === "resolved") {
+      updates.userClearedBefore = FieldValue.serverTimestamp();
+      updates.unreadByUser = 0;
+      updates.unreadByAdmin = 0;
+    }
     summaryParts.push(
       `الحالة: ${body.status === "resolved" ? "مكتملة" : "مفتوحة"}`
     );
@@ -148,7 +155,22 @@ export async function PATCH(
     summaryParts.push("تصفير عدّاد رسائل الزائر");
   }
 
-  await db.collection("support_chats").doc(chatId).set(updates, { merge: true });
+  const batch = db.batch();
+  batch.set(chatRef, updates, { merge: true });
+
+  if (body.status === "resolved") {
+    const dividerRef = chatRef.collection("messages").doc();
+    batch.set(dividerRef, {
+      senderRole: "system",
+      senderUid: admin.uid,
+      senderName: "النظام",
+      text: "تم إغلاق المحادثة كمكتملة — الرسائل التالية تمثّل محادثة جديدة",
+      imageUrl: "",
+      createdAt: FieldValue.serverTimestamp(),
+    });
+  }
+
+  await batch.commit();
 
   if (summaryParts.length > 0) {
     await logAdminAction({
