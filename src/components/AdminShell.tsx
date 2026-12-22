@@ -1,10 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { signOut } from "firebase/auth";
-import { motion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { adminFetch } from "@/lib/utils/admin-fetch";
 import {
   LayoutDashboard,
@@ -32,32 +32,42 @@ import {
   Plus,
   Search,
   ShieldCheck,
+  ChevronDown,
+  Sun,
+  Moon,
+  Monitor,
+  Check,
+  User as UserIcon,
+  HelpCircle,
+  Keyboard,
+  MoreHorizontal,
 } from "lucide-react";
 import { useAdminAuth } from "@/hooks/useAdminAuth";
 import { getFirebaseClientAuth } from "@/lib/firebase/client";
 import { EtaamLogo } from "./EtaamLogo";
-import { ThemeToggle } from "./ThemeProvider";
+import { ThemeToggle, useEtaamTheme } from "./ThemeProvider";
 
 const OPERATIONS_NAV = [
   { href: "/dashboard", label: "لوحة الإحصائيات", icon: LayoutDashboard },
   { href: "/analytics", label: "الخريطة الحرارية", icon: Flame },
-  { href: "/bins", label: "الحاويات والخريطة", icon: MapPin },
   { href: "/food", label: "إعلانات الطعام", icon: UtensilsCrossed },
+  { href: "/bins", label: "الحاويات والخريطة", icon: MapPin },
   { href: "/partners", label: "الشركاء والمطاعم", icon: Store },
-  { href: "/ratings", label: "التقييمات والناشرون", icon: Star },
 ];
 
 const GOVERNANCE_NAV = [
-  { href: "/support", label: "خدمة العملاء", icon: Headphones },
   { href: "/reports", label: "البلاغات والسلامة", icon: Flag },
+  { href: "/ratings", label: "التقييمات", icon: Star },
+  { href: "/users", label: "المستخدمون", icon: Users },
+];
+
+const MORE_TOOLS_NAV = [
   { href: "/expiration", label: "صلاحية الطعام", icon: Timer },
   { href: "/categories", label: "التصنيفات", icon: Tags },
   { href: "/notifications", label: "الإشعارات", icon: Bell },
   { href: "/banners", label: "البنرات", icon: Megaphone },
-  { href: "/users", label: "المستخدمون", icon: Users },
   { href: "/audit", label: "سجل التدقيق", icon: ClipboardList },
   { href: "/security", label: "الأمان", icon: ShieldCheck },
-  { href: "/settings", label: "الإعدادات", icon: Settings },
 ];
 
 const DOCK_ITEMS = [
@@ -66,6 +76,44 @@ const DOCK_ITEMS = [
   { href: "/food", label: "الإعلانات", icon: UtensilsCrossed },
   { href: "/bins", label: "الحاويات", icon: MapPin },
 ];
+
+const ALERT_META: Record<string, { title: string; desc: string; tone: string }> = {
+  "/reports": {
+    title: "بلاغات تحتاج مراجعة",
+    desc: "تحقق من بلاغات السلامة الغذائية وأغلق المفتوحة.",
+    tone: "bg-etaam-danger-light text-etaam-danger",
+  },
+  "/support": {
+    title: "رسائل خدمة العملاء",
+    desc: "محادثات دعم مفتوحة بانتظار رد الإدارة.",
+    tone: "bg-etaam-cooling-light text-etaam-cooling",
+  },
+  "/food": {
+    title: "تحديثات إعلانات الطعام",
+    desc: "إعلانات وجبات جديدة أُضيفت مؤخراً.",
+    tone: "bg-etaam-light text-etaam-accent-text",
+  },
+  "/users": {
+    title: "مستخدمون جدد",
+    desc: "تم تسجيل نشاط مستخدمين جدد على المنصة.",
+    tone: "bg-etaam-good-light text-etaam-good",
+  },
+  "/ratings": {
+    title: "تقييمات جديدة",
+    desc: "وصلت تقييمات جديدة على الوجبات المنشورة.",
+    tone: "bg-etaam-amber-light text-etaam-amber",
+  },
+  "/notifications": {
+    title: "سجل الإشعارات",
+    desc: "تحديثات وإشعارات مرسلة للمستخدمين.",
+    tone: "bg-etaam-soft text-etaam-ink-2",
+  },
+  "/audit": {
+    title: "أحداث سجل التدقيق",
+    desc: "تم تسجيل إجراءات إدارية جديدة في السجل.",
+    tone: "bg-etaam-soft text-etaam-ink-2",
+  },
+};
 
 const SEEN_COUNTS_STORAGE_KEY = "etaam_admin_seen_counts_v1";
 const RAIL_STORAGE_KEY = "etaam-sidebar-rail";
@@ -95,14 +143,27 @@ export function AdminLayoutShell({
   const pathname = usePathname();
   const router = useRouter();
   const { user } = useAdminAuth();
+  const { theme, setTheme } = useEtaamTheme();
+
   const [mobileOpen, setMobileOpen] = useState(false);
   const [isRail, setIsRail] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [alertsOpen, setAlertsOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [quickQuery, setQuickQuery] = useState("");
   const [todayLabel, setTodayLabel] = useState("");
   const [persistentBadges, setPersistentBadges] = useState<Record<string, number>>({});
   const [activityTotals, setActivityTotals] = useState<Record<string, number>>({});
   const [seenTotals, setSeenTotals] = useState<Record<string, number>>({});
+
+  const alertsRef = useRef<HTMLDivElement>(null);
+  const profileRef = useRef<HTMLDivElement>(null);
+  const mobileAlertsRef = useRef<HTMLDivElement>(null);
+  const mobileProfileRef = useRef<HTMLDivElement>(null);
+  const routerRef = useRef(router);
+  routerRef.current = router;
 
   useEffect(() => {
     setTodayLabel(getArabicToday());
@@ -115,37 +176,67 @@ export function AdminLayoutShell({
     }
   }, []);
 
-  // Keyboard shortcuts: Cmd/Ctrl+K for quick jump, N for new bin
+  // Close popovers on click outside
+  useEffect(() => {
+    const onPointerDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (
+        !alertsRef.current?.contains(target) &&
+        !mobileAlertsRef.current?.contains(target)
+      ) {
+        setAlertsOpen(false);
+      }
+      if (
+        !profileRef.current?.contains(target) &&
+        !mobileProfileRef.current?.contains(target)
+      ) {
+        setProfileOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    return () => document.removeEventListener("mousedown", onPointerDown);
+  }, []);
+
+  // Keyboard shortcuts: Cmd/Ctrl+K search, N new bin, ? shortcuts, ESC close
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
+        setAlertsOpen(false);
+        setProfileOpen(false);
         setSearchOpen((prev) => !prev);
-      } else if (e.key === "Escape") {
+        return;
+      }
+      if (e.key === "Escape") {
         setSearchOpen(false);
-      } else if (
-        !e.metaKey &&
-        !e.ctrlKey &&
-        !e.altKey &&
-        e.key.toLowerCase() === "n"
+        setAlertsOpen(false);
+        setProfileOpen(false);
+        setShortcutsOpen(false);
+        return;
+      }
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      if (
+        tag === "input" ||
+        tag === "textarea" ||
+        tag === "select" ||
+        target?.isContentEditable
       ) {
-        const target = e.target as HTMLElement | null;
-        const tag = target?.tagName?.toLowerCase();
-        if (
-          tag === "input" ||
-          tag === "textarea" ||
-          tag === "select" ||
-          target?.isContentEditable
-        ) {
-          return;
+        return;
+      }
+      if (!e.metaKey && !e.ctrlKey && !e.altKey) {
+        if (e.key.toLowerCase() === "n") {
+          e.preventDefault();
+          routerRef.current.push("/bins");
+        } else if (e.key === "?") {
+          e.preventDefault();
+          setShortcutsOpen((prev) => !prev);
         }
-        e.preventDefault();
-        router.push("/bins");
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [router]);
+  }, []);
 
   const toggleRail = useCallback(() => {
     setIsRail((prev) => {
@@ -168,6 +259,13 @@ export function AdminLayoutShell({
       // ignore
     }
   }, []);
+
+  const markAllAlertsRead = useCallback(() => {
+    if (Object.keys(activityTotals).length > 0) {
+      persistSeenTotals({ ...activityTotals });
+    }
+    setPersistentBadges({});
+  }, [activityTotals, persistSeenTotals]);
 
   const fetchBadges = useCallback(async () => {
     if (!user) return;
@@ -252,10 +350,44 @@ export function AdminLayoutShell({
     [badgeCountByHref]
   );
 
+  const alertItems = useMemo(() => {
+    const allLookup = [...OPERATIONS_NAV, ...GOVERNANCE_NAV, { href: "/settings", label: "الإعدادات", icon: Settings }];
+    return Object.entries(badgeCountByHref)
+      .filter(([, count]) => count > 0)
+      .sort((a, b) => b[1] - a[1])
+      .map(([href, count]) => {
+        const nav = allLookup.find((item) => item.href === href);
+        const meta = ALERT_META[href] ?? {
+          title: nav?.label ?? href,
+          desc: `يوجد ${count} تحديث جديد بانتظار المراجعة.`,
+          tone: "bg-etaam-soft text-etaam-ink-2",
+        };
+        return {
+          href,
+          count,
+          icon: nav?.icon ?? Bell,
+          ...meta,
+        };
+      });
+  }, [badgeCountByHref]);
+
   const allNavItems = useMemo(
-    () => [...OPERATIONS_NAV, ...GOVERNANCE_NAV],
+    () => [
+      ...OPERATIONS_NAV,
+      ...GOVERNANCE_NAV,
+      ...MORE_TOOLS_NAV,
+      { href: "/support", label: "خدمة العملاء", icon: Headphones },
+      { href: "/settings", label: "الإعدادات", icon: Settings },
+    ],
     []
   );
+
+  // Auto-open "أدوات إضافية" when user navigates to one of its pages
+  useEffect(() => {
+    if (MORE_TOOLS_NAV.some((item) => item.href === pathname)) {
+      setMoreOpen(true);
+    }
+  }, [pathname]);
 
   const currentPageLabel = useMemo(() => {
     const found = allNavItems.find((item) => item.href === pathname);
@@ -272,7 +404,14 @@ export function AdminLayoutShell({
     );
   }, [allNavItems, quickQuery]);
 
+  function applySystemTheme() {
+    const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+    setTheme(prefersDark ? "dark" : "light");
+    setProfileOpen(false);
+  }
+
   async function handleSignOut() {
+    setProfileOpen(false);
     await fetch("/api/auth/session", { method: "DELETE" });
     const auth = getFirebaseClientAuth();
     if (auth) {
@@ -283,6 +422,208 @@ export function AdminLayoutShell({
   }
 
   const initials = (user?.email?.charAt(0) || "إ").toUpperCase();
+
+  // Ignara-style Alerts Popover Content
+  const renderAlertsPopover = () => (
+    <motion.div
+      initial={{ opacity: 0, y: 8, scale: 0.98 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      exit={{ opacity: 0, y: 6, scale: 0.98 }}
+      transition={{ duration: 0.16 }}
+      className="fixed sm:absolute left-3 right-3 sm:right-auto sm:left-0 top-[68px] sm:top-[calc(100%+10px)] sm:w-[340px] z-50 etaam-console-panel overflow-hidden shadow-etaam-lg"
+    >
+      <div className="flex items-center justify-between px-4 py-3 border-b border-etaam-border">
+        <span className="font-display font-bold text-sm text-etaam-ink">
+          التنبيهات
+        </span>
+        {totalAlerts > 0 ? (
+          <button
+            type="button"
+            onClick={markAllAlertsRead}
+            className="text-xs font-bold text-etaam-accent-text hover:underline"
+          >
+            تعليم الكل كمقروء
+          </button>
+        ) : (
+          <span className="text-[11px] font-semibold text-etaam-ink-muted">
+            محدّث
+          </span>
+        )}
+      </div>
+
+      <div className="max-h-[340px] overflow-y-auto divide-y divide-etaam-border">
+        {alertItems.length === 0 ? (
+          <div className="py-10 px-4 text-center">
+            <div className="h-10 w-10 rounded-xl bg-etaam-soft text-etaam-ink-muted mx-auto flex items-center justify-center mb-2.5">
+              <Check className="h-5 w-5" />
+            </div>
+            <p className="text-sm font-bold text-etaam-ink">
+              لا توجد تنبيهات جديدة
+            </p>
+            <p className="text-xs text-etaam-ink-muted mt-1">
+              كل البلاغات والتحديثات تمت مراجعتها.
+            </p>
+          </div>
+        ) : (
+          alertItems.map((item) => {
+            const Icon = item.icon;
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                onClick={() => setAlertsOpen(false)}
+                className="flex items-start gap-3 px-4 py-3 hover:bg-etaam-soft transition-colors"
+              >
+                <div
+                  className={`h-9 w-9 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${item.tone}`}
+                >
+                  <Icon className="h-4 w-4" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2">
+                    <p className="text-xs font-bold text-etaam-ink truncate">
+                      {item.title}
+                    </p>
+                    <span className="h-2 w-2 rounded-full bg-etaam-primary shrink-0" />
+                  </div>
+                  <p className="text-[11.5px] text-etaam-ink-muted mt-0.5 leading-snug">
+                    {item.desc}
+                  </p>
+                  <p className="text-[10.5px] font-bold text-etaam-accent-text mt-1 tabular-nums">
+                    {item.count} {item.count === 1 ? "عنصر" : "عناصر"}
+                  </p>
+                </div>
+              </Link>
+            );
+          })
+        )}
+      </div>
+
+      <Link
+        href="/reports"
+        onClick={() => setAlertsOpen(false)}
+        className="block text-center text-xs font-bold text-etaam-ink-2 hover:text-etaam-ink bg-etaam-soft/60 hover:bg-etaam-soft py-2.5 border-t border-etaam-border transition-colors"
+      >
+        فتح مركز البلاغات والسلامة
+      </Link>
+    </motion.div>
+  );
+
+  // Ignara-style Profile Dropdown Menu Content
+  const renderProfilePopover = () => (
+    <motion.div
+      initial={{ opacity: 0, y: 8, scale: 0.98 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      exit={{ opacity: 0, y: 6, scale: 0.98 }}
+      transition={{ duration: 0.16 }}
+      className="fixed sm:absolute left-3 right-3 sm:right-auto sm:left-0 top-[68px] sm:top-[calc(100%+10px)] sm:w-[270px] z-50 etaam-console-panel overflow-hidden shadow-etaam-lg p-1.5"
+    >
+      <div className="px-3 py-2.5 border-b border-etaam-border mb-1">
+        <p className="text-[11px] font-extrabold text-etaam-ink-muted tracking-wide uppercase truncate">
+          مدير إطعام · {user?.email ?? "admin"}
+        </p>
+      </div>
+
+      {/* Theme Mode Selection (Matches Ignara screenshot exactly) */}
+      <div className="space-y-0.5 pb-1.5 mb-1.5 border-b border-etaam-border">
+        <button
+          type="button"
+          onClick={() => {
+            setTheme("light");
+            setProfileOpen(false);
+          }}
+          className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-etaam-ink-2 hover:text-etaam-ink hover:bg-etaam-soft transition-colors"
+        >
+          <Sun className="h-4 w-4 text-etaam-ink-muted" />
+          <span className="flex-1 text-right">نهاري (Light)</span>
+          {theme === "light" ? <Check className="h-3.5 w-3.5 text-etaam-primary" /> : null}
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setTheme("dark");
+            setProfileOpen(false);
+          }}
+          className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-etaam-ink-2 hover:text-etaam-ink hover:bg-etaam-soft transition-colors"
+        >
+          <Moon className="h-4 w-4 text-etaam-ink-muted" />
+          <span className="flex-1 text-right">ليلي (Dark)</span>
+          {theme === "dark" ? <Check className="h-3.5 w-3.5 text-etaam-primary" /> : null}
+        </button>
+        <button
+          type="button"
+          onClick={applySystemTheme}
+          className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-etaam-ink-2 hover:text-etaam-ink hover:bg-etaam-soft transition-colors"
+        >
+          <Monitor className="h-4 w-4 text-etaam-ink-muted" />
+          <span className="flex-1 text-right">حسب النظام</span>
+        </button>
+      </div>
+
+      {/* Navigation Actions */}
+      <div className="space-y-0.5 pb-1.5 mb-1.5 border-b border-etaam-border">
+        <Link
+          href="/settings"
+          onClick={() => setProfileOpen(false)}
+          className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-etaam-ink-2 hover:text-etaam-ink hover:bg-etaam-soft transition-colors"
+        >
+          <UserIcon className="h-4 w-4 text-etaam-ink-muted" />
+          <span>الملف الشخصي</span>
+        </Link>
+        <Link
+          href="/settings"
+          onClick={() => setProfileOpen(false)}
+          className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-etaam-ink-2 hover:text-etaam-ink hover:bg-etaam-soft transition-colors"
+        >
+          <Settings className="h-4 w-4 text-etaam-ink-muted" />
+          <span>إعدادات المنصة</span>
+        </Link>
+        <Link
+          href="/support"
+          onClick={() => setProfileOpen(false)}
+          className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-etaam-ink-2 hover:text-etaam-ink hover:bg-etaam-soft transition-colors"
+        >
+          <HelpCircle className="h-4 w-4 text-etaam-ink-muted" />
+          <span>خدمة العملاء والمساعدة</span>
+        </Link>
+        <button
+          type="button"
+          onClick={() => {
+            setProfileOpen(false);
+            setShortcutsOpen(true);
+          }}
+          className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-etaam-ink-2 hover:text-etaam-ink hover:bg-etaam-soft transition-colors"
+        >
+          <Keyboard className="h-4 w-4 text-etaam-ink-muted" />
+          <span className="flex-1 text-right">اختصارات لوحة المفاتيح</span>
+          <kbd className="text-[10px] font-bold bg-etaam-canvas border border-etaam-border rounded-md px-1.5 py-0.5 text-etaam-ink-muted">
+            ?
+          </kbd>
+        </button>
+      </div>
+
+      {/* Sign out */}
+      {user ? (
+        <button
+          type="button"
+          onClick={handleSignOut}
+          className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold text-etaam-danger hover:bg-etaam-danger-light transition-colors"
+        >
+          <LogOut className="h-4 w-4" />
+          <span>تسجيل الخروج</span>
+        </button>
+      ) : (
+        <Link
+          href="/login"
+          onClick={() => setProfileOpen(false)}
+          className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold text-etaam-primary hover:bg-etaam-light transition-colors"
+        >
+          <LogIn className="h-4 w-4" />
+          <span>تسجيل الدخول</span>
+        </Link>
+      )}
+    </motion.div>
+  );
 
   const renderNavGroup = (
     items: typeof OPERATIONS_NAV,
@@ -410,52 +751,133 @@ export function AdminLayoutShell({
         </Link>
       </div>
 
-      {/* Navigation Sections */}
-      <nav className={`flex-1 ${collapsed ? "px-2.5" : "px-3.5"} space-y-5 overflow-y-auto pb-4`}>
+      {/* Navigation Sections (Exact Ignara Airy Layout — zero clutter) */}
+      <nav className={`flex-1 ${collapsed ? "px-2.5" : "px-3.5"} space-y-5 overflow-y-auto pb-3`}>
         {renderNavGroup(OPERATIONS_NAV, collapsed, "العمليات")}
-        <div className="border-t border-etaam-border pt-4">
-          {renderNavGroup(GOVERNANCE_NAV, collapsed, "الحوكمة والأمان")}
+
+        <div className="border-t border-etaam-border pt-4 space-y-1">
+          {renderNavGroup(GOVERNANCE_NAV, collapsed, "المتابعة والإدارة")}
+
+          {/* Collapsible "أدوات إضافية" for secondary pages */}
+          <button
+            type="button"
+            onClick={() => setMoreOpen((prev) => !prev)}
+            title={collapsed ? "أدوات إضافية" : undefined}
+            className={`w-full flex items-center ${
+              collapsed ? "justify-center px-2 py-2.5" : "gap-3 px-3 py-2"
+            } rounded-xl text-[13px] font-semibold text-etaam-ink-muted hover:bg-etaam-soft hover:text-etaam-ink transition-colors`}
+          >
+            <MoreHorizontal className="h-[18px] w-[18px] shrink-0" />
+            {!collapsed ? (
+              <>
+                <span className="flex-1 text-right">أدوات إضافية</span>
+                <ChevronDown
+                  className={`h-3.5 w-3.5 transition-transform duration-200 ${
+                    moreOpen ? "rotate-180" : ""
+                  }`}
+                />
+              </>
+            ) : null}
+          </button>
+
+          <AnimatePresence initial={false}>
+            {moreOpen ? (
+              <motion.div
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: "auto" }}
+                exit={{ opacity: 0, height: 0 }}
+                transition={{ duration: 0.18 }}
+                className="overflow-hidden pt-0.5"
+              >
+                {renderNavGroup(MORE_TOOLS_NAV, collapsed)}
+              </motion.div>
+            ) : null}
+          </AnimatePresence>
         </div>
       </nav>
 
-      {/* Bottom Footer Actions */}
-      <div className={`${collapsed ? "px-2.5 py-3" : "px-3.5 py-3.5"} border-t border-etaam-border space-y-2`}>
+      {/* Bottom Footer matching Ignara 1:1 (Settings / Support / Status Ring) */}
+      <div className={`${collapsed ? "px-2.5 py-3" : "px-3.5 py-3.5"} border-t border-etaam-border space-y-1`}>
+        <Link
+          href="/settings"
+          title="الإعدادات"
+          onClick={() => setMobileOpen(false)}
+          className={`relative flex items-center ${
+            collapsed ? "justify-center p-2.5" : "gap-3 px-3 py-2"
+          } rounded-xl text-[13px] font-semibold transition-colors ${
+            pathname === "/settings"
+              ? "text-white etaam-nav-active"
+              : "text-etaam-ink-muted hover:text-etaam-ink hover:bg-etaam-soft"
+          }`}
+        >
+          <Settings className="h-[18px] w-[18px] shrink-0" />
+          {!collapsed ? <span>الإعدادات</span> : null}
+        </Link>
+
+        <Link
+          href="/support"
+          title="خدمة العملاء"
+          onClick={() => setMobileOpen(false)}
+          className={`relative flex items-center ${
+            collapsed ? "justify-center p-2.5" : "gap-3 px-3 py-2"
+          } rounded-xl text-[13px] font-semibold transition-colors ${
+            pathname === "/support"
+              ? "text-white etaam-nav-active"
+              : "text-etaam-ink-muted hover:text-etaam-ink hover:bg-etaam-soft"
+          }`}
+        >
+          <Headphones className="h-[18px] w-[18px] shrink-0" />
+          {!collapsed ? (
+            <>
+              <span className="flex-1">خدمة العملاء</span>
+              {(badgeCountByHref["/support"] ?? 0) > 0 ? (
+                <span className="min-w-[20px] h-5 px-1.5 rounded-full text-[10px] font-extrabold flex items-center justify-center bg-etaam-soft text-etaam-ink-2 border border-etaam-border tabular-nums">
+                  {badgeCountByHref["/support"]}
+                </span>
+              ) : null}
+            </>
+          ) : null}
+        </Link>
+
         <Link
           href="/"
           title="عرض الموقع التعريفي"
           onClick={() => setMobileOpen(false)}
           className={`flex items-center ${
-            collapsed ? "justify-center p-2" : "gap-2.5 px-3 py-2"
-          } rounded-xl text-xs font-semibold text-etaam-ink-muted hover:text-etaam-ink hover:bg-etaam-soft transition-colors`}
+            collapsed ? "justify-center p-2.5" : "gap-3 px-3 py-2"
+          } rounded-xl text-[13px] font-semibold text-etaam-ink-muted hover:text-etaam-ink hover:bg-etaam-soft transition-colors`}
         >
-          <Globe className="h-4 w-4 shrink-0" />
+          <Globe className="h-[18px] w-[18px] shrink-0" />
           {!collapsed ? <span>الموقع التعريفي</span> : null}
         </Link>
 
-        {user ? (
-          <button
-            type="button"
-            onClick={handleSignOut}
-            title="تسجيل الخروج"
-            className={`w-full flex items-center ${
-              collapsed ? "justify-center p-2" : "gap-2.5 px-3 py-2"
-            } rounded-xl text-xs font-semibold text-etaam-danger hover:bg-etaam-danger-light transition-colors`}
-          >
-            <LogOut className="h-4 w-4 shrink-0" />
-            {!collapsed ? <span>تسجيل الخروج</span> : null}
-          </button>
-        ) : (
+        {!collapsed ? (
           <Link
-            href="/login"
-            title="تسجيل دخول المديرين"
-            className={`etaam-btn-primary text-xs ${
-              collapsed ? "p-2 w-full" : "w-full py-2"
-            }`}
+            href="/reports"
+            onClick={() => setMobileOpen(false)}
+            className="mt-2.5 flex items-center gap-3 rounded-2xl bg-etaam-surface border border-etaam-border p-3 hover:border-etaam-border-2 transition-colors"
           >
-            <LogIn className="h-4 w-4" />
-            {!collapsed ? <span>تسجيل الدخول</span> : null}
+            <div className="relative h-10 w-10 rounded-full border-[3px] border-etaam-card-3 flex items-center justify-center shrink-0">
+              <span
+                className="absolute inset-[-3px] rounded-full border-[3px] border-etaam-primary"
+                style={{
+                  clipPath: totalAlerts > 0 ? "inset(0 0 0 25%)" : "inset(0 0 0 0)",
+                }}
+              />
+              <span className="text-[10.5px] font-extrabold text-etaam-ink tabular-nums">
+                {totalAlerts}
+              </span>
+            </div>
+            <div className="min-w-0 leading-tight">
+              <p className="text-[11px] font-semibold text-etaam-ink-muted">
+                تنبيهات اليوم
+              </p>
+              <p className="text-xs font-bold text-etaam-ink truncate mt-0.5">
+                {totalAlerts > 0 ? `${totalAlerts} تحديث نشط` : "النظام مستقر"}
+              </p>
+            </div>
           </Link>
-        )}
+        ) : null}
       </div>
     </div>
   );
@@ -548,9 +970,51 @@ export function AdminLayoutShell({
         </div>
       ) : null}
 
+      {/* Keyboard Shortcuts Modal (?) */}
+      {shortcutsOpen ? (
+        <div
+          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setShortcutsOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="etaam-console-panel w-full max-w-sm p-5 shadow-etaam-lg space-y-3"
+          >
+            <div className="flex items-center justify-between pb-2 border-b border-etaam-border">
+              <h3 className="font-display font-bold text-sm text-etaam-ink">
+                اختصارات لوحة المفاتيح
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShortcutsOpen(false)}
+                className="p-1 rounded-lg text-etaam-ink-muted hover:bg-etaam-soft"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            {[
+              { key: "⌘K / Ctrl+K", desc: "فتح البحث والتنقل السريع" },
+              { key: "N", desc: "إضافة حاوية جديدة" },
+              { key: "?", desc: "عرض هذه الاختصارات" },
+              { key: "ESC", desc: "إغلاق أي نافذة أو قائمة" },
+            ].map((s) => (
+              <div
+                key={s.key}
+                className="flex items-center justify-between text-xs py-1"
+              >
+                <span className="text-etaam-ink-2 font-medium">{s.desc}</span>
+                <kbd className="font-bold text-[11px] bg-etaam-soft border border-etaam-border rounded-lg px-2 py-0.5 text-etaam-ink tabular-nums">
+                  {s.key}
+                </kbd>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0 relative">
-        {/* Mobile Topbar — Exact Ignara Layout with Official Etaam Logo */}
+        {/* Mobile Topbar — Exact Ignara Layout with Official Etaam Logo & Popovers */}
         <header className="lg:hidden sticky top-0 z-30 h-[62px] px-4 flex items-center justify-between gap-2 bg-etaam-canvas/95 backdrop-blur-md">
           <Link href="/dashboard" className="flex items-center gap-2.5 min-w-0">
             <EtaamLogo size={36} showWordmark={false} />
@@ -571,31 +1035,47 @@ export function AdminLayoutShell({
 
             <ThemeToggle compact />
 
-            <Link
-              href="/reports"
-              aria-label="البلاغات والتنبيهات"
-              className="relative h-9 w-9 shrink-0 rounded-xl bg-etaam-surface border border-etaam-border text-etaam-ink-2 hover:text-etaam-ink flex items-center justify-center active:scale-95 transition-all"
-            >
-              <Bell className="h-[17px] w-[17px]" />
-              {totalAlerts > 0 ? (
-                <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-etaam-primary text-white text-[10px] font-extrabold flex items-center justify-center ring-2 ring-etaam-canvas tabular-nums">
-                  {totalAlerts > 99 ? "99+" : totalAlerts}
-                </span>
-              ) : null}
-            </Link>
+            {/* Mobile Bell Alerts Popover */}
+            <div ref={mobileAlertsRef} className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setProfileOpen(false);
+                  setAlertsOpen((prev) => !prev);
+                }}
+                aria-label="التنبيهات"
+                className="relative h-9 w-9 shrink-0 rounded-xl bg-etaam-surface border border-etaam-border text-etaam-ink-2 hover:text-etaam-ink flex items-center justify-center active:scale-95 transition-all"
+              >
+                <Bell className="h-[17px] w-[17px]" />
+                {totalAlerts > 0 ? (
+                  <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-etaam-primary text-white text-[10px] font-extrabold flex items-center justify-center ring-2 ring-etaam-canvas tabular-nums">
+                    {totalAlerts > 99 ? "99+" : totalAlerts}
+                  </span>
+                ) : null}
+              </button>
+              <AnimatePresence>{alertsOpen ? renderAlertsPopover() : null}</AnimatePresence>
+            </div>
 
-            <Link
-              href="/settings"
-              aria-label="حساب المدير"
-              className="relative h-9 w-9 shrink-0 rounded-full bg-[#e8b8a2] text-[#1d1e21] flex items-center justify-center text-xs font-extrabold"
-            >
-              {initials}
-              <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-etaam-good ring-2 ring-etaam-canvas" />
-            </Link>
+            {/* Mobile Profile Menu Popover */}
+            <div ref={mobileProfileRef} className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setAlertsOpen(false);
+                  setProfileOpen((prev) => !prev);
+                }}
+                aria-label="حساب المدير"
+                className="relative h-9 w-9 shrink-0 rounded-full bg-[#e8b8a2] text-[#1d1e21] flex items-center justify-center text-xs font-extrabold active:scale-95 transition-all"
+              >
+                {initials}
+                <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-etaam-good ring-2 ring-etaam-canvas" />
+              </button>
+              <AnimatePresence>{profileOpen ? renderProfilePopover() : null}</AnimatePresence>
+            </div>
           </div>
         </header>
 
-        {/* Desktop Top Header Bar */}
+        {/* Desktop Top Header Bar with Working Alerts & Profile Popovers */}
         <header className="hidden lg:flex sticky top-0 z-30 h-[66px] px-9 items-center justify-between gap-3 bg-etaam-canvas/90 backdrop-blur-md">
           <button
             type="button"
@@ -621,38 +1101,67 @@ export function AdminLayoutShell({
 
             <ThemeToggle compact />
 
-            <Link
-              href="/reports"
-              title="البلاغات والتنبيهات"
-              className="relative h-9 w-9 rounded-xl bg-etaam-surface border border-etaam-border hover:bg-etaam-soft flex items-center justify-center text-etaam-ink-2 transition-colors"
-            >
-              <Bell className="h-4 w-4" />
-              {totalAlerts > 0 ? (
-                <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-etaam-primary text-white text-[10px] font-extrabold flex items-center justify-center ring-2 ring-etaam-canvas tabular-nums">
-                  {totalAlerts > 99 ? "99+" : totalAlerts}
-                </span>
-              ) : null}
-            </Link>
+            {/* Desktop Bell Alerts Popover */}
+            <div ref={alertsRef} className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setProfileOpen(false);
+                  setAlertsOpen((prev) => !prev);
+                }}
+                aria-label="التنبيهات"
+                aria-expanded={alertsOpen}
+                className={`relative h-9 w-9 rounded-xl border flex items-center justify-center transition-colors ${
+                  alertsOpen
+                    ? "bg-etaam-soft border-etaam-border-2 text-etaam-ink"
+                    : "bg-etaam-surface border-etaam-border hover:bg-etaam-soft text-etaam-ink-2"
+                }`}
+              >
+                <Bell className="h-4 w-4" />
+                {totalAlerts > 0 ? (
+                  <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-etaam-primary text-white text-[10px] font-extrabold flex items-center justify-center ring-2 ring-etaam-canvas tabular-nums">
+                    {totalAlerts > 99 ? "99+" : totalAlerts}
+                  </span>
+                ) : null}
+              </button>
+              <AnimatePresence>{alertsOpen ? renderAlertsPopover() : null}</AnimatePresence>
+            </div>
 
-            {user ? (
-              <Link
-                href="/settings"
-                className="flex items-center gap-2.5 pl-3 pr-1.5 py-1 rounded-full bg-etaam-surface border border-etaam-border hover:bg-etaam-soft transition-colors"
+            {/* Desktop Profile Menu Popover */}
+            <div ref={profileRef} className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setAlertsOpen(false);
+                  setProfileOpen((prev) => !prev);
+                }}
+                aria-expanded={profileOpen}
+                className={`flex items-center gap-2.5 pl-2.5 pr-1.5 py-1 rounded-full border transition-colors ${
+                  profileOpen
+                    ? "bg-etaam-soft border-etaam-border-2"
+                    : "bg-etaam-surface border-etaam-border hover:bg-etaam-soft"
+                }`}
               >
                 <div className="relative h-7 w-7 rounded-full bg-[#e8b8a2] text-[#1d1e21] flex items-center justify-center text-xs font-extrabold shrink-0">
                   {initials}
                   <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-etaam-good ring-2 ring-etaam-surface" />
                 </div>
-                <div className="leading-tight min-w-0 max-w-[150px]">
+                <div className="leading-tight min-w-0 max-w-[140px] text-right">
                   <p className="text-xs font-bold text-etaam-ink truncate">
                     مدير إطعام
                   </p>
                   <p className="text-[10px] text-etaam-ink-muted truncate">
-                    {user.email}
+                    {user?.email ?? "admin"}
                   </p>
                 </div>
-              </Link>
-            ) : null}
+                <ChevronDown
+                  className={`h-3.5 w-3.5 text-etaam-ink-muted transition-transform ${
+                    profileOpen ? "rotate-180" : ""
+                  }`}
+                />
+              </button>
+              <AnimatePresence>{profileOpen ? renderProfilePopover() : null}</AnimatePresence>
+            </div>
           </div>
         </header>
 
@@ -660,7 +1169,7 @@ export function AdminLayoutShell({
           <div className="max-w-[1440px] mx-auto">{children}</div>
         </main>
 
-        {/* Mobile Bottom Floating Pill Bar — Exact Ignara Layout: 5 Equal Labeled Items + "More" */}
+        {/* Mobile Bottom Floating Pill Bar — Exact Ignara Layout */}
         <nav
           aria-label="التنقل السريع"
           className="lg:hidden fixed inset-x-3 bottom-3 z-30"
