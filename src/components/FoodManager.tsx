@@ -21,6 +21,8 @@ import {
   RotateCcw,
   Download,
   Pencil,
+  LayoutGrid,
+  List,
 } from "lucide-react";
 import {
   FOOD_STATUS_LABELS_AR,
@@ -74,6 +76,9 @@ export function FoodManager({
   const [filter, setFilter] = useState<string>("all");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
+  const [viewMode, setViewMode] = useState<"table" | "board">("table");
+  const [draggedId, setDraggedId] = useState<string | null>(null);
+  const [dropColumn, setDropColumn] = useState<FoodItemStatus | null>(null);
   const [selectedItem, setSelectedItem] = useState<FoodItemRecord | null>(null);
   const [editingFields, setEditingFields] = useState(false);
   const [editTitle, setEditTitle] = useState("");
@@ -396,9 +401,157 @@ export function FoodManager({
             <Download className="h-3.5 w-3.5" />
             <span>تصدير CSV ({visible.length})</span>
           </button>
+
+          <div className="inline-flex items-center p-0.5 rounded-xl bg-etaam-canvas border border-etaam-border shrink-0">
+            <button
+              type="button"
+              onClick={() => setViewMode("table")}
+              aria-label="عرض جدولي"
+              title="عرض جدولي"
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                viewMode === "table"
+                  ? "bg-etaam-primary text-white shadow-sm"
+                  : "text-etaam-ink-muted hover:text-etaam-ink"
+              }`}
+            >
+              <List className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">جدول</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("board")}
+              aria-label="عرض لوحة متابعة"
+              title="عرض لوحة متابعة (سحب وإفلات)"
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                viewMode === "board"
+                  ? "bg-etaam-primary text-white shadow-sm"
+                  : "text-etaam-ink-muted hover:text-etaam-ink"
+              }`}
+            >
+              <LayoutGrid className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">لوحة</span>
+            </button>
+          </div>
         </div>
       </div>
 
+      {viewMode === "board" ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 items-start">
+          {(
+            [
+              { key: "pending_deposit", label: "بانتظار الإيداع", accent: "text-etaam-amber bg-etaam-amber-light border-etaam-amber/25" },
+              { key: "available", label: "متاح الآن", accent: "text-etaam-primary bg-etaam-light border-etaam-primary/25" },
+              { key: "claimed", label: "تم الاستلام", accent: "text-etaam-cooling bg-etaam-cooling-light border-etaam-cooling/25" },
+              { key: "expired", label: "منتهي", accent: "text-etaam-ink-muted bg-etaam-soft border-etaam-border" },
+            ] as { key: FoodItemStatus; label: string; accent: string }[]
+          ).map((col) => {
+            const colItems = visible.filter((item) => item.status === col.key);
+            const isOver = dropColumn === col.key;
+            return (
+              <div
+                key={col.key}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setDropColumn(col.key);
+                }}
+                onDragLeave={() => {
+                  setDropColumn((prev) => (prev === col.key ? null : prev));
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setDropColumn(null);
+                  const id = e.dataTransfer.getData("text/plain") || draggedId;
+                  setDraggedId(null);
+                  if (!id) return;
+                  const targetItem = initialItems.find((i) => i.id === id);
+                  if (!targetItem || targetItem.status === col.key) return;
+                  void handleStatusChange(id, col.key);
+                }}
+                className={`etaam-console-panel p-3.5 min-h-[260px] transition-all duration-200 ${
+                  isOver
+                    ? "ring-2 ring-etaam-primary/60 border-etaam-primary bg-etaam-light/25"
+                    : ""
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2 mb-3 px-1">
+                  <span className={`inline-flex items-center gap-1.5 text-xs font-extrabold px-2.5 py-1 rounded-full border ${col.accent}`}>
+                    {col.label}
+                  </span>
+                  <span className="text-xs font-extrabold text-etaam-ink-muted tabular-nums">
+                    {colItems.length}
+                  </span>
+                </div>
+
+                <div className="space-y-2.5">
+                  {colItems.length === 0 ? (
+                    <div className="rounded-xl border border-dashed border-etaam-border/80 py-8 px-3 text-center text-[11px] text-etaam-ink-muted">
+                      اسحب إعلاناً وأفلته هنا
+                    </div>
+                  ) : (
+                    colItems.map((item) => (
+                      <div
+                        key={item.id}
+                        draggable={!busy}
+                        onDragStart={(e) => {
+                          setDraggedId(item.id);
+                          e.dataTransfer.setData("text/plain", item.id);
+                          e.dataTransfer.effectAllowed = "move";
+                        }}
+                        onDragEnd={() => {
+                          setDraggedId(null);
+                          setDropColumn(null);
+                        }}
+                        onClick={() => setSelectedItem(item)}
+                        className={`group rounded-2xl bg-etaam-canvas/70 border border-etaam-border p-3.5 cursor-grab active:cursor-grabbing hover:border-etaam-primary/40 hover:shadow-sm transition-all relative ${
+                          draggedId === item.id ? "opacity-50 scale-[0.98]" : ""
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="font-bold text-xs text-etaam-ink leading-snug line-clamp-2">
+                            {item.title}
+                          </p>
+                          {item.requiresCooling ? (
+                            <span
+                              title="يتطلب تبريد"
+                              className="shrink-0 h-6 w-6 rounded-lg bg-etaam-cooling-light text-etaam-cooling flex items-center justify-center"
+                            >
+                              <Snowflake className="h-3.5 w-3.5" />
+                            </span>
+                          ) : null}
+                        </div>
+
+                        <p className="text-[11px] text-etaam-ink-muted mt-1.5 truncate flex items-center gap-1">
+                          <MapPin className="h-3 w-3 shrink-0" />
+                          <span>{item.binName || "—"}</span>
+                        </p>
+
+                        <div className="flex items-center justify-between gap-2 mt-3 pt-2.5 border-t border-etaam-border/60">
+                          <span className="text-[10.5px] font-semibold text-etaam-ink-muted truncate">
+                            {item.categoryNameAr}
+                          </span>
+                          {col.key === "claimed" ? (
+                            <span className="etaam-stamp text-etaam-cooling text-[9.5px] py-0.5 px-2">
+                              تم الاستلام
+                            </span>
+                          ) : col.key === "expired" ? (
+                            <span className="etaam-stamp text-etaam-ink-muted text-[9.5px] py-0.5 px-2">
+                              منتهي
+                            </span>
+                          ) : (
+                            <span className="text-[10px] font-bold text-etaam-ink-muted tabular-nums">
+                              {formatShortDate(item.publishedAt)}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : (
       <div className="etaam-card overflow-hidden">
         {visible.length === 0 ? (
           <div className="p-12 flex flex-col items-center justify-center text-center">
@@ -555,6 +708,7 @@ export function FoodManager({
           </div>
         )}
       </div>
+      )}
 
       {/* Full Food Post Details + Publisher & Device Info Modal (Portal to body) */}
       {selectedItem && typeof document !== "undefined"

@@ -61,6 +61,131 @@ export interface DashboardStats {
  * 100% Live Cloud Firestore reads via Firebase Admin SDK.
  * ZERO hardcoded sample bins, categories, food items, or stats.
  */
+export interface MealActivityPoint {
+  key: string;
+  label: string;
+  fullLabel: string;
+  total: number;
+  claimed: number;
+}
+
+export interface MealActivitySeries {
+  d14: MealActivityPoint[];
+  d30: MealActivityPoint[];
+  w13: MealActivityPoint[];
+  targets: {
+    d14: number;
+    d30: number;
+    w13: number;
+  };
+}
+
+function toUtcDayKey(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
+function formatArabicShortDay(date: Date): string {
+  return new Intl.DateTimeFormat("ar-YE", {
+    day: "numeric",
+    month: "short",
+  }).format(date);
+}
+
+function computeTarget(points: MealActivityPoint[], minTarget: number): number {
+  const sum = points.reduce((acc, p) => acc + p.total, 0);
+  if (sum === 0) return minTarget;
+  const avg = sum / points.length;
+  return Math.max(minTarget, Math.ceil(avg * 1.15));
+}
+
+export async function getMealActivitySeries(): Promise<MealActivitySeries> {
+  const now = new Date();
+  const todayUtc = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())
+  );
+  const startUtc = new Date(todayUtc.getTime() - 90 * 24 * 60 * 60 * 1000);
+
+  const dayTotals = new Map<string, { total: number; claimed: number }>();
+  const db = getAdminFirestore();
+
+  if (db) {
+    try {
+      const snap = await db
+        .collection("food_items")
+        .where("createdAt", ">=", startUtc)
+        .select("createdAt", "status")
+        .get();
+
+      for (const doc of snap.docs) {
+        const d = doc.data();
+        const created: Date | undefined = d.createdAt?.toDate?.();
+        if (!created) continue;
+        const key = toUtcDayKey(created);
+        const bucket = dayTotals.get(key) ?? { total: 0, claimed: 0 };
+        bucket.total += 1;
+        if (d.status === "claimed") bucket.claimed += 1;
+        dayTotals.set(key, bucket);
+      }
+    } catch {
+      // Fallback to empty buckets if index or field is unavailable
+    }
+  }
+
+  const buildDays = (count: number): MealActivityPoint[] => {
+    const out: MealActivityPoint[] = [];
+    for (let i = count - 1; i >= 0; i--) {
+      const date = new Date(todayUtc.getTime() - i * 24 * 60 * 60 * 1000);
+      const key = toUtcDayKey(date);
+      const vals = dayTotals.get(key) ?? { total: 0, claimed: 0 };
+      out.push({
+        key,
+        label: i === 0 ? "اليوم" : `${date.getUTCDate()}`,
+        fullLabel: formatArabicShortDay(date),
+        total: vals.total,
+        claimed: vals.claimed,
+      });
+    }
+    return out;
+  };
+
+  const d14 = buildDays(14);
+  const d30 = buildDays(30);
+
+  const w13: MealActivityPoint[] = [];
+  for (let w = 12; w >= 0; w--) {
+    const weekEnd = new Date(todayUtc.getTime() - w * 7 * 24 * 60 * 60 * 1000);
+    const weekStart = new Date(weekEnd.getTime() - 6 * 24 * 60 * 60 * 1000);
+    let total = 0;
+    let claimed = 0;
+    for (let d = 0; d < 7; d++) {
+      const cursor = new Date(weekStart.getTime() + d * 24 * 60 * 60 * 1000);
+      const vals = dayTotals.get(toUtcDayKey(cursor));
+      if (vals) {
+        total += vals.total;
+        claimed += vals.claimed;
+      }
+    }
+    w13.push({
+      key: `w-${w}`,
+      label: w === 0 ? "الحالي" : `أ-${w}`,
+      fullLabel: `${formatArabicShortDay(weekStart)} — ${formatArabicShortDay(weekEnd)}`,
+      total,
+      claimed,
+    });
+  }
+
+  return {
+    d14,
+    d30,
+    w13,
+    targets: {
+      d14: computeTarget(d14, 3),
+      d30: computeTarget(d30, 3),
+      w13: computeTarget(w13, 10),
+    },
+  };
+}
+
 export async function getDashboardStats(): Promise<DashboardStats> {
   const db = getAdminFirestore();
   if (!db) {

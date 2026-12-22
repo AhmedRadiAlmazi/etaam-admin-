@@ -69,18 +69,18 @@ export function ThemeToggle({ compact = false }: { compact?: boolean }) {
         type="button"
         onClick={toggleTheme}
         aria-label={isDark ? "التبديل إلى الوضع النهاري" : "التبديل إلى الوضع الليلي"}
-        className="relative h-10 w-10 rounded-xl border border-etaam-border bg-etaam-surface text-etaam-ink hover:border-etaam-primary/40 hover:bg-etaam-soft flex items-center justify-center transition-all active:scale-95"
+        className="relative h-9 w-9 shrink-0 rounded-xl border border-etaam-border bg-etaam-surface text-etaam-ink-2 hover:text-etaam-ink hover:border-etaam-border-2 hover:bg-etaam-soft flex items-center justify-center transition-all active:scale-95"
       >
         <motion.div
           key={theme}
-          initial={{ rotate: -45, scale: 0.6, opacity: 0 }}
+          initial={{ rotate: -40, scale: 0.7, opacity: 0 }}
           animate={{ rotate: 0, scale: 1, opacity: 1 }}
-          transition={{ duration: 0.25 }}
+          transition={{ duration: 0.22 }}
         >
           {isDark ? (
-            <Sun className="h-4 w-4 text-amber-400" />
+            <Sun className="h-[18px] w-[18px]" />
           ) : (
-            <Moon className="h-4 w-4 text-etaam-indigo" />
+            <Moon className="h-[18px] w-[18px]" />
           )}
         </motion.div>
       </button>

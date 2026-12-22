@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ShieldCheck, Search, Download, Trash2, Pencil, X } from "lucide-react";
+import { ShieldCheck, Search, Download, Trash2, Pencil, X, LayoutGrid, List } from "lucide-react";
 import {
   REPORT_REASON_LABELS_AR,
   type ReportReason,
@@ -33,6 +33,9 @@ export function ReportsManager({
   const [searchQuery, setSearchQuery] = useState("");
   const [reasonFilter, setReasonFilter] = useState<"all" | ReportReason>("all");
   const [statusFilter, setStatusFilter] = useState<"all" | ReportStatus>("all");
+  const [viewMode, setViewMode] = useState<"table" | "board">("table");
+  const [draggedId, setDraggedId] = useState<string | null>(null);
+  const [dropColumn, setDropColumn] = useState<ReportStatus | null>(null);
   const [editingReport, setEditingReport] = useState<ReportRecord | null>(null);
   const [editNotes, setEditNotes] = useState("");
   const [editStatus, setEditStatus] = useState<ReportStatus>("open");
@@ -188,16 +191,45 @@ export function ReportsManager({
             ariaLabel="تصفية بحالة البلاغ"
           />
         </div>
-        <div className="sm:col-span-2 flex justify-end">
+        <div className="sm:col-span-2 flex items-center gap-2 justify-end">
           <button
             type="button"
             onClick={handleExportCsv}
             disabled={filteredReports.length === 0}
-            className="etaam-btn-secondary w-full justify-center"
+            className="etaam-btn-secondary flex-1 justify-center px-2.5"
+            title="تصدير CSV"
           >
             <Download className="h-4 w-4" />
-            <span>تصدير CSV</span>
+            <span className="hidden xl:inline">CSV</span>
           </button>
+          <div className="inline-flex items-center p-0.5 rounded-xl bg-etaam-canvas border border-etaam-border shrink-0">
+            <button
+              type="button"
+              onClick={() => setViewMode("table")}
+              aria-label="عرض جدولي"
+              title="عرض جدولي"
+              className={`p-2 rounded-lg transition-colors ${
+                viewMode === "table"
+                  ? "bg-etaam-primary text-white shadow-sm"
+                  : "text-etaam-ink-muted hover:text-etaam-ink"
+              }`}
+            >
+              <List className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("board")}
+              aria-label="عرض لوحة متابعة"
+              title="عرض لوحة متابعة (سحب وإفلات)"
+              className={`p-2 rounded-lg transition-colors ${
+                viewMode === "board"
+                  ? "bg-etaam-primary text-white shadow-sm"
+                  : "text-etaam-ink-muted hover:text-etaam-ink"
+              }`}
+            >
+              <LayoutGrid className="h-3.5 w-3.5" />
+            </button>
+          </div>
         </div>
       </div>
 
@@ -216,6 +248,131 @@ export function ReportsManager({
               ? "لا توجد بلاغات مفتوحة بانتظار المراجعة حالياً."
               : "جرّب تغيير معايير البحث أو الفلترة."}
           </p>
+        </div>
+      ) : viewMode === "board" ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 items-start">
+          {(
+            [
+              { key: "open", label: "مفتوح", accent: "text-etaam-danger bg-etaam-danger-light border-etaam-danger/25" },
+              { key: "reviewed", label: "قيد المراجعة", accent: "text-etaam-amber bg-etaam-amber-light border-etaam-amber/25" },
+              { key: "resolved", label: "تم الحل", accent: "text-etaam-primary bg-etaam-light border-etaam-primary/25" },
+              { key: "dismissed", label: "مرفوض", accent: "text-etaam-ink-muted bg-etaam-soft border-etaam-border" },
+            ] as { key: ReportStatus; label: string; accent: string }[]
+          ).map((col) => {
+            const colItems = filteredReports.filter((r) => r.status === col.key);
+            const isOver = dropColumn === col.key;
+            return (
+              <div
+                key={col.key}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setDropColumn(col.key);
+                }}
+                onDragLeave={() => {
+                  setDropColumn((prev) => (prev === col.key ? null : prev));
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setDropColumn(null);
+                  const id = e.dataTransfer.getData("text/plain") || draggedId;
+                  setDraggedId(null);
+                  if (!id) return;
+                  const target = initialReports.find((r) => r.id === id);
+                  if (!target || target.status === col.key) return;
+                  void resolveReport(id, col.key, false);
+                }}
+                className={`etaam-console-panel p-3.5 min-h-[240px] transition-all duration-200 ${
+                  isOver
+                    ? "ring-2 ring-etaam-primary/60 border-etaam-primary bg-etaam-light/25"
+                    : ""
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2 mb-3 px-1">
+                  <span className={`inline-flex items-center text-xs font-extrabold px-2.5 py-1 rounded-full border ${col.accent}`}>
+                    {col.label}
+                  </span>
+                  <span className="text-xs font-extrabold text-etaam-ink-muted tabular-nums">
+                    {colItems.length}
+                  </span>
+                </div>
+
+                <div className="space-y-2.5">
+                  {colItems.length === 0 ? (
+                    <div className="rounded-xl border border-dashed border-etaam-border/80 py-8 px-3 text-center text-[11px] text-etaam-ink-muted">
+                      اسحب بلاغاً وأفلته هنا
+                    </div>
+                  ) : (
+                    colItems.map((rep) => (
+                      <div
+                        key={rep.id}
+                        draggable={!busy}
+                        onDragStart={(e) => {
+                          setDraggedId(rep.id);
+                          e.dataTransfer.setData("text/plain", rep.id);
+                          e.dataTransfer.effectAllowed = "move";
+                        }}
+                        onDragEnd={() => {
+                          setDraggedId(null);
+                          setDropColumn(null);
+                        }}
+                        className={`rounded-2xl bg-etaam-canvas/70 border border-etaam-border p-3.5 cursor-grab active:cursor-grabbing hover:border-etaam-primary/40 hover:shadow-sm transition-all space-y-2.5 ${
+                          draggedId === rep.id ? "opacity-50 scale-[0.98]" : ""
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="font-bold text-xs text-etaam-ink">
+                            {REPORT_REASON_LABELS_AR[rep.reason]}
+                          </p>
+                          {col.key === "resolved" ? (
+                            <span className="etaam-stamp text-etaam-primary text-[9.5px] py-0.5 px-2 shrink-0">
+                              تم الحل
+                            </span>
+                          ) : col.key === "dismissed" ? (
+                            <span className="etaam-stamp text-etaam-ink-muted text-[9.5px] py-0.5 px-2 shrink-0">
+                              مرفوض
+                            </span>
+                          ) : null}
+                        </div>
+
+                        <p className="font-mono text-[10.5px] text-etaam-ink-muted truncate">
+                          {rep.foodItemId}
+                        </p>
+                        {rep.notes ? (
+                          <p className="text-[11px] text-etaam-ink-muted line-clamp-2 leading-relaxed">
+                            {rep.notes}
+                          </p>
+                        ) : null}
+
+                        <div className="flex items-center gap-1.5 pt-2 border-t border-etaam-border/60">
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => resolveReport(rep.id, "resolved", true)}
+                            className="flex-1 text-[10.5px] font-bold text-etaam-danger bg-etaam-danger-light px-2 py-1 rounded-lg hover:opacity-90 transition"
+                          >
+                            إخفاء وإغلاق
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => {
+                              setEditingReport(rep);
+                              setEditNotes(rep.notes);
+                              setEditStatus(rep.status);
+                            }}
+                            className="p-1.5 rounded-lg text-etaam-ink-muted hover:text-etaam-primary hover:bg-etaam-light transition"
+                            title="تعديل"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            );
+          })}
         </div>
       ) : (
         <div className="etaam-card overflow-x-auto">

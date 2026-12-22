@@ -24,6 +24,9 @@ const themeInitScript = `
     if (s === 'dark' || (!s && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
       document.documentElement.classList.add('dark');
     }
+    if (localStorage.getItem('etaam-sidebar-rail') === '1') {
+      document.documentElement.classList.add('is-rail');
+    }
   } catch (e) {}
 })();
 `;

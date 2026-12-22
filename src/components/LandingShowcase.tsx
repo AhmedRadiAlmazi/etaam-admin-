@@ -200,7 +200,7 @@ export function LandingShowcase() {
             <h1 className="font-display text-4xl sm:text-5xl xl:text-[56px] font-black leading-[1.18] tracking-tight text-etaam-ink">
               نشارك الفائض،
               <br />
-              <span className="bg-gradient-to-l from-orange-500 via-amber-500 to-indigo-500 bg-clip-text text-transparent">
+              <span className="bg-gradient-to-l from-[#ff7c3c] via-[#f0552f] to-[#e2372a] bg-clip-text text-transparent">
                 ونصنع الأثر بكرامة.
               </span>
             </h1>
@@ -329,7 +329,7 @@ export function LandingShowcase() {
             </motion.div>
 
             {/* Smartphone Frame */}
-            <div className="relative z-10 w-[300px] sm:w-[330px] rounded-[42px] bg-[#111322] p-3 shadow-[0_32px_70px_-20px_rgba(30,27,75,0.5)] ring-1 ring-white/15">
+            <div className="relative z-10 w-[300px] sm:w-[330px] rounded-[42px] bg-[#1f2124] p-3 shadow-[0_32px_70px_-20px_rgba(0,0,0,0.55)] ring-1 ring-white/10">
               <div className="mx-auto mb-2.5 h-5 w-24 rounded-full bg-black/70" />
               <div className="rounded-[32px] bg-etaam-canvas overflow-hidden border border-white/10">
                 {/* Mock Mobile Top Header */}
@@ -436,12 +436,12 @@ export function LandingShowcase() {
 
                   {/* Mock Floating Pill Nav */}
                   <div className="pt-1">
-                    <div className="rounded-full bg-[#161533] text-white px-4 py-2.5 flex items-center justify-around shadow-md">
-                      <span className="text-[10px] font-bold bg-orange-500 text-white px-3 py-1 rounded-full">
+                    <div className="rounded-full bg-[#1f2124] text-white px-4 py-2.5 flex items-center justify-around shadow-md border border-white/10">
+                      <span className="text-[10px] font-bold bg-[#f0552f] text-white px-3 py-1 rounded-full">
                         الرئيسية
                       </span>
-                      <MapPin className="h-4 w-4 text-indigo-200/80" />
-                      <Bell className="h-4 w-4 text-indigo-200/80" />
+                      <MapPin className="h-4 w-4 text-white/60" />
+                      <Bell className="h-4 w-4 text-white/60" />
                     </div>
                   </div>
                 </div>
@@ -809,7 +809,7 @@ export function LandingShowcase() {
 
             {/* Interactive Phone Stage */}
             <div className="lg:col-span-6 flex justify-center">
-              <div className="w-full max-w-[360px] rounded-[40px] bg-[#161533] p-3.5 shadow-etaam-lg ring-1 ring-orange-400/20">
+              <div className="w-full max-w-[360px] rounded-[40px] bg-[#1f2124] p-3.5 shadow-etaam-lg ring-1 ring-white/10">
                 <div className="rounded-[30px] bg-etaam-canvas min-h-[430px] p-5 flex flex-col justify-between overflow-hidden">
                   <AnimatePresence mode="wait">
                     <motion.div
@@ -864,12 +864,12 @@ export function LandingShowcase() {
                       ) : null}
 
                       {activePreview.id === "map" ? (
-                        <div className="rounded-2xl bg-gradient-to-br from-indigo-950 via-slate-900 to-indigo-900 border border-white/10 h-64 relative overflow-hidden p-4">
+                        <div className="rounded-2xl bg-gradient-to-br from-[#2b2d32] via-[#1f2124] to-[#181a1d] border border-white/10 h-64 relative overflow-hidden p-4">
                           <div
-                            className="absolute inset-0 opacity-25"
+                            className="absolute inset-0 opacity-20"
                             style={{
                               backgroundImage:
-                                "linear-gradient(to right, #818CF833 1px, transparent 1px), linear-gradient(to bottom, #818CF833 1px, transparent 1px)",
+                                "linear-gradient(to right, #ffffff22 1px, transparent 1px), linear-gradient(to bottom, #ffffff22 1px, transparent 1px)",
                               backgroundSize: "28px 28px",
                             }}
                           />
