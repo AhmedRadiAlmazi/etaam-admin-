@@ -681,6 +681,14 @@ export async function listBanners(): Promise<BannerRecord[]> {
       d.colorTheme === "cyan" || d.colorTheme === "amber"
         ? d.colorTheme
         : "emerald";
+    const lat =
+      typeof d.latitude === "number" && Number.isFinite(d.latitude)
+        ? d.latitude
+        : null;
+    const lng =
+      typeof d.longitude === "number" && Number.isFinite(d.longitude)
+        ? d.longitude
+        : null;
     return {
       id: doc.id,
       title: String(d.title ?? ""),
@@ -690,6 +698,16 @@ export async function listBanners(): Promise<BannerRecord[]> {
       imageUrl: String(d.imageUrl || d.thumbnailUrl || ""),
       isActive: Boolean(d.isActive),
       sortOrder: Number(d.sortOrder ?? 1),
+      isAd: Boolean(d.isAd),
+      advertiserName: String(d.advertiserName ?? ""),
+      details: String(d.details ?? ""),
+      locationText: String(d.locationText ?? ""),
+      latitude: lat,
+      longitude: lng,
+      whatsapp: String(d.whatsapp ?? ""),
+      phone: String(d.phone ?? ""),
+      actionUrl: String(d.actionUrl ?? ""),
+      actionLabel: String(d.actionLabel ?? ""),
     };
   });
 }

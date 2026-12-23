@@ -135,6 +135,16 @@ export interface BannerRecord {
   imageUrl: string;
   isActive: boolean;
   sortOrder: number;
+  isAd?: boolean;
+  advertiserName?: string;
+  details?: string;
+  locationText?: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  whatsapp?: string;
+  phone?: string;
+  actionUrl?: string;
+  actionLabel?: string;
 }
 
 export interface NotificationRecord {

@@ -4,6 +4,100 @@ import { getAdminFirestore, verifyAdminRequest } from "@/lib/firebase/admin";
 import { logAdminAction } from "@/lib/services/audit-log.service";
 import { deleteR2ByStorageRef, parseR2StorageRef } from "@/lib/storage/r2.client";
 
+const SAFE_EXTERNAL_URL_RE = /^https?:\/\/.+/i;
+
+function parseOptionalCoord(
+  raw: unknown,
+  min: number,
+  max: number
+): { value: number | null; valid: boolean } {
+  if (raw === undefined || raw === null || raw === "") {
+    return { value: null, valid: true };
+  }
+  const num = Number(raw);
+  if (!Number.isFinite(num) || num < min || num > max) {
+    return { value: null, valid: false };
+  }
+  return { value: num, valid: true };
+}
+
+function parseAdFields(body: Record<string, unknown>, isPatch: boolean): {
+  fields: Record<string, unknown>;
+  error: string | null;
+} {
+  const fields: Record<string, unknown> = {};
+
+  if (!isPatch || body.isAd !== undefined) {
+    fields.isAd = body.isAd === true;
+  }
+  if (!isPatch || typeof body.advertiserName === "string") {
+    fields.advertiserName =
+      typeof body.advertiserName === "string"
+        ? body.advertiserName.trim().slice(0, 120)
+        : "";
+  }
+  if (!isPatch || typeof body.details === "string") {
+    fields.details =
+      typeof body.details === "string" ? body.details.trim().slice(0, 2000) : "";
+  }
+  if (!isPatch || typeof body.locationText === "string") {
+    fields.locationText =
+      typeof body.locationText === "string"
+        ? body.locationText.trim().slice(0, 250)
+        : "";
+  }
+  if (!isPatch || typeof body.whatsapp === "string") {
+    fields.whatsapp =
+      typeof body.whatsapp === "string"
+        ? body.whatsapp.trim().slice(0, 32)
+        : "";
+  }
+  if (!isPatch || typeof body.phone === "string") {
+    fields.phone =
+      typeof body.phone === "string" ? body.phone.trim().slice(0, 32) : "";
+  }
+  if (!isPatch || typeof body.actionUrl === "string") {
+    const trimmedActionUrl =
+      typeof body.actionUrl === "string" ? body.actionUrl.trim() : "";
+    if (trimmedActionUrl && !SAFE_EXTERNAL_URL_RE.test(trimmedActionUrl)) {
+      return {
+        fields: {},
+        error: "الرابط الخارجي يجب أن يبدأ بـ https:// أو http://",
+      };
+    }
+    fields.actionUrl = trimmedActionUrl.slice(0, 500);
+  }
+  if (!isPatch || typeof body.actionLabel === "string") {
+    fields.actionLabel =
+      typeof body.actionLabel === "string"
+        ? body.actionLabel.trim().slice(0, 60)
+        : "";
+  }
+
+  const hasLat = !isPatch || body.latitude !== undefined;
+  const hasLng = !isPatch || body.longitude !== undefined;
+  if (hasLat || hasLng) {
+    const latRes = parseOptionalCoord(body.latitude, -90, 90);
+    const lngRes = parseOptionalCoord(body.longitude, -180, 180);
+    if (!latRes.valid || !lngRes.valid) {
+      return {
+        fields: {},
+        error: "إحداثيات الموقع غير صالحة (خط العرض -90..90، خط الطول -180..180).",
+      };
+    }
+    if ((latRes.value === null) !== (lngRes.value === null)) {
+      return {
+        fields: {},
+        error: "يرجى إدخال خط العرض وخط الطول معاً أو تركهما فارغين.",
+      };
+    }
+    fields.latitude = latRes.value;
+    fields.longitude = lngRes.value;
+  }
+
+  return { fields, error: null };
+}
+
 export async function POST(request: Request) {
   const admin = await verifyAdminRequest(request.headers.get("authorization"));
   if (!admin) {
@@ -21,11 +115,15 @@ export async function POST(request: Request) {
   const imageUrl = typeof body.imageUrl === "string" ? body.imageUrl.trim() : "";
   const imagePath = typeof body.imagePath === "string" ? body.imagePath.trim() : "";
   const uploadId = typeof body.uploadId === "string" ? body.uploadId.trim() : "";
-  if (imageUrl && !/^https:\/\/|^data:image\/(jpeg|png|webp);base64,/i.test(imageUrl)) {
+  if (imageUrl && !/^https:\/\//i.test(imageUrl)) {
     return NextResponse.json(
       { error: "رابط الصورة يجب أن يبدأ بـ https://" },
       { status: 400 }
     );
+  }
+  const adParsed = parseAdFields(body, false);
+  if (adParsed.error) {
+    return NextResponse.json({ error: adParsed.error }, { status: 400 });
   }
   const colorTheme =
     body.colorTheme === "cyan" || body.colorTheme === "amber"
@@ -49,6 +147,7 @@ export async function POST(request: Request) {
     colorTheme,
     imageUrl,
     ...(imagePath && parseR2StorageRef(imagePath) ? { imagePath } : {}),
+    ...adParsed.fields,
     sortOrder,
     isActive: true,
     createdAt: FieldValue.serverTimestamp(),
@@ -73,7 +172,7 @@ export async function POST(request: Request) {
     action: "create",
     resource: "banner",
     resourceId: docRef.id,
-    summary: `إضافة بنر جديد: ${title || "بنر صورة"}`,
+    summary: `إضافة بنر جديد: ${title || String(adParsed.fields.advertiserName || "") || "بنر صورة"}`,
   });
 
   return NextResponse.json({ id: docRef.id }, { status: 201 });
@@ -95,7 +194,13 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ error: "معرف البنر غير صالح" }, { status: 400 });
   }
 
+  const adParsed = parseAdFields(body, true);
+  if (adParsed.error) {
+    return NextResponse.json({ error: adParsed.error }, { status: 400 });
+  }
+
   const updates: Record<string, unknown> = {
+    ...adParsed.fields,
     updatedAt: FieldValue.serverTimestamp(),
   };
   if (typeof body.isActive === "boolean") updates.isActive = body.isActive;
@@ -109,7 +214,7 @@ export async function PATCH(request: Request) {
   if (typeof body.badge === "string") updates.badge = body.badge.trim();
   if (typeof body.imageUrl === "string") {
     const trimmedUrl = body.imageUrl.trim();
-    if (trimmedUrl && !/^https:\/\/|^data:image\/(jpeg|png|webp);base64,/i.test(trimmedUrl)) {
+    if (trimmedUrl && !/^https:\/\//i.test(trimmedUrl)) {
       return NextResponse.json(
         { error: "رابط الصورة يجب أن يبدأ بـ https://" },
         { status: 400 }
