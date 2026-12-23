@@ -696,6 +696,10 @@ export async function listBanners(): Promise<BannerRecord[]> {
       badge: String(d.badge ?? ""),
       colorTheme: theme,
       imageUrl: String(d.imageUrl || d.thumbnailUrl || ""),
+      imageFit:
+        d.imageFit === "indigo" || d.imageFit === "cover"
+          ? d.imageFit
+          : "blur",
       isActive: Boolean(d.isActive),
       sortOrder: Number(d.sortOrder ?? 1),
       isAd: Boolean(d.isAd),

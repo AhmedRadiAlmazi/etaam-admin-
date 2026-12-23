@@ -126,6 +126,8 @@ export interface DonorSummaryRecord {
   averageRating: number;
 }
 
+export type BannerImageFit = "blur" | "indigo" | "cover";
+
 export interface BannerRecord {
   id: string;
   title: string;
@@ -133,6 +135,7 @@ export interface BannerRecord {
   badge: string;
   colorTheme: "emerald" | "cyan" | "amber";
   imageUrl: string;
+  imageFit?: BannerImageFit;
   isActive: boolean;
   sortOrder: number;
   isAd?: boolean;

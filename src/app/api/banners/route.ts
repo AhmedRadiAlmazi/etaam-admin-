@@ -158,6 +158,10 @@ export async function POST(request: Request) {
     body.colorTheme === "cyan" || body.colorTheme === "amber"
       ? body.colorTheme
       : "emerald";
+  const imageFit =
+    body.imageFit === "indigo" || body.imageFit === "cover"
+      ? body.imageFit
+      : "blur";
   const sortOrder = Number.isFinite(Number(body.sortOrder))
     ? Number(body.sortOrder)
     : 1;
@@ -175,6 +179,7 @@ export async function POST(request: Request) {
     badge,
     colorTheme,
     imageUrl,
+    imageFit,
     ...(imagePath && parseR2StorageRef(imagePath) ? { imagePath } : {}),
     ...adParsed.fields,
     impressionsCount: 0,
@@ -272,6 +277,13 @@ export async function PATCH(request: Request) {
     body.colorTheme === "amber"
   ) {
     updates.colorTheme = body.colorTheme;
+  }
+  if (
+    body.imageFit === "blur" ||
+    body.imageFit === "indigo" ||
+    body.imageFit === "cover"
+  ) {
+    updates.imageFit = body.imageFit;
   }
 
   const bannerRef = db.collection("app_banners").doc(id);

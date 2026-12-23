@@ -18,7 +18,7 @@ import {
   Eye,
   MousePointerClick,
 } from "lucide-react";
-import type { BannerRecord } from "@/types";
+import type { BannerImageFit, BannerRecord } from "@/types";
 import { adminFetch } from "@/lib/utils/admin-fetch";
 import { exportRowsToCsv } from "@/lib/utils/csv-export";
 import {
@@ -46,6 +46,59 @@ function calcCtr(impressions: number, clicks: number): string {
   return `${((clicks / impressions) * 100).toFixed(1)}%`;
 }
 
+const IMAGE_FIT_OPTIONS: { value: BannerImageFit; label: string }[] = [
+  { value: "blur", label: "خلفية ضبابية ذكية (مقترح — بدون قص)" },
+  { value: "indigo", label: "خلفية داكنة كحلي إطعام (#1E1B4B)" },
+  { value: "cover", label: "ملء كامل (Cover — للتصاميم العريضة)" },
+];
+
+function BannerImagePreview({
+  src,
+  alt,
+  fit = "blur",
+  heightClass = "h-32",
+}: {
+  src: string;
+  alt: string;
+  fit?: BannerImageFit;
+  heightClass?: string;
+}) {
+  if (fit === "cover") {
+    return (
+      <div className={`relative w-full ${heightClass} overflow-hidden rounded-2xl border border-etaam-border bg-etaam-soft`}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={src} alt={alt} className="w-full h-full object-cover block" />
+      </div>
+    );
+  }
+  return (
+    <div
+      className={`relative w-full ${heightClass} overflow-hidden rounded-2xl border border-etaam-border ${
+        fit === "indigo" ? "bg-[#1E1B4B]" : "bg-[#111322]"
+      }`}
+    >
+      {fit === "blur" ? (
+        <>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={src}
+            alt=""
+            aria-hidden="true"
+            className="absolute inset-0 w-full h-full object-cover scale-110 blur-xl opacity-75 pointer-events-none"
+          />
+          <div className="absolute inset-0 bg-black/20 pointer-events-none" />
+        </>
+      ) : null}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={src}
+        alt={alt}
+        className="relative z-10 w-full h-full object-contain block"
+      />
+    </div>
+  );
+}
+
 export function BannersManager({
   initialBanners,
 }: {
@@ -61,6 +114,7 @@ export function BannersManager({
   const [colorTheme, setColorTheme] =
     useState<BannerRecord["colorTheme"]>("emerald");
   const [imageUrl, setImageUrl] = useState("");
+  const [imageFit, setImageFit] = useState<BannerImageFit>("blur");
   const [imagePath, setImagePath] = useState("");
   const [uploadId, setUploadId] = useState("");
   const [uploadingCreate, setUploadingCreate] = useState(false);
@@ -91,6 +145,7 @@ export function BannersManager({
   const [editColorTheme, setEditColorTheme] =
     useState<BannerRecord["colorTheme"]>("emerald");
   const [editImageUrl, setEditImageUrl] = useState("");
+  const [editImageFit, setEditImageFit] = useState<BannerImageFit>("blur");
   const [editImagePath, setEditImagePath] = useState("");
   const [editUploadId, setEditUploadId] = useState("");
   const [uploadingEdit, setUploadingEdit] = useState(false);
@@ -273,6 +328,7 @@ export function BannersManager({
                 badge: "",
                 colorTheme: "emerald",
                 imageUrl,
+                imageFit,
                 imagePath,
                 uploadId,
                 sortOrder: Number(sortOrder),
@@ -295,6 +351,7 @@ export function BannersManager({
       setBody("");
       setBadge("");
       setImageUrl("");
+      setImageFit("blur");
       setImagePath("");
       setUploadId("");
       setIsAd(false);
@@ -330,6 +387,7 @@ export function BannersManager({
     setEditBadge(b.badge);
     setEditColorTheme(b.colorTheme);
     setEditImageUrl(b.imageUrl);
+    setEditImageFit(b.imageFit ?? "blur");
     setEditImagePath("");
     setEditUploadId("");
     setEditSortOrder(String(b.sortOrder));
@@ -389,6 +447,7 @@ export function BannersManager({
                 badge: "",
                 colorTheme: editColorTheme,
                 imageUrl: editImageUrl,
+                imageFit: editImageFit,
                 ...(editImagePath ? { imagePath: editImagePath } : {}),
                 ...(editUploadId ? { uploadId: editUploadId } : {}),
                 sortOrder: Number(editSortOrder),
@@ -674,15 +733,24 @@ export function BannersManager({
                 ) : null}
               </div>
               {imageUrl ? (
-                <div className="rounded-2xl overflow-hidden border border-etaam-border">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={imageUrl}
-                    alt="معاينة صورة البنر"
-                    className="w-full h-36 object-cover"
-                  />
-                </div>
+                <BannerImagePreview
+                  src={imageUrl}
+                  alt="معاينة صورة البنر"
+                  fit={imageFit}
+                  heightClass="h-36"
+                />
               ) : null}
+              <div>
+                <label className="block text-xs font-semibold text-etaam-ink mb-1.5">
+                  طريقة ملاءمة الصورة داخل البنر
+                </label>
+                <SearchableSelect
+                  value={imageFit}
+                  onChange={(val) => setImageFit(val as BannerImageFit)}
+                  options={IMAGE_FIT_OPTIONS}
+                  ariaLabel="طريقة ملاءمة الصورة"
+                />
+              </div>
               <input
                 type="url"
                 value={imageUrl}
@@ -954,14 +1022,12 @@ export function BannersManager({
             return (
               <div key={b.id} className="etaam-card p-4 space-y-3">
                 {b.imageUrl ? (
-                  <div className="overflow-hidden rounded-2xl border border-etaam-border bg-etaam-soft">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={b.imageUrl}
-                      alt={b.title || "بنر إعلاني"}
-                      className="h-32 w-full object-cover block"
-                    />
-                  </div>
+                  <BannerImagePreview
+                    src={b.imageUrl}
+                    alt={b.title || "بنر إعلاني"}
+                    fit={b.imageFit ?? "blur"}
+                    heightClass="h-32"
+                  />
                 ) : (
                   <div
                     className={`rounded-2xl p-4 text-white bg-gradient-to-bl ${THEME_GRADIENTS[b.colorTheme]}`}
@@ -1231,15 +1297,24 @@ export function BannersManager({
                   ) : null}
                 </div>
                 {editImageUrl ? (
-                  <div className="rounded-2xl overflow-hidden border border-etaam-border">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={editImageUrl}
-                      alt="معاينة صورة البنر"
-                      className="w-full h-36 object-cover"
-                    />
-                  </div>
+                  <BannerImagePreview
+                    src={editImageUrl}
+                    alt="معاينة صورة البنر"
+                    fit={editImageFit}
+                    heightClass="h-36"
+                  />
                 ) : null}
+                <div>
+                  <label className="block text-xs font-semibold text-etaam-ink mb-1.5">
+                    طريقة ملاءمة الصورة داخل البنر
+                  </label>
+                  <SearchableSelect
+                    value={editImageFit}
+                    onChange={(val) => setEditImageFit(val as BannerImageFit)}
+                    options={IMAGE_FIT_OPTIONS}
+                    ariaLabel="طريقة ملاءمة الصورة"
+                  />
+                </div>
                 <input
                   type="url"
                   value={editImageUrl}
