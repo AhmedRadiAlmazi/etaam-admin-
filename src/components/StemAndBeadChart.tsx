@@ -248,7 +248,7 @@ export function StemAndBeadChart({ series }: { series: MealActivitySeries }) {
                         point.total === 0
                           ? "h-2.5 w-2.5 -mt-1 border-2 border-etaam-ink-muted/45 bg-etaam-surface"
                           : beatsTarget
-                            ? "bg-etaam-primary ring-2 ring-etaam-surface shadow-[0_0_14px_rgba(240,85,47,0.62)]"
+                            ? "bg-etaam-primary ring-2 ring-etaam-surface"
                             : "border-2 border-etaam-ink-muted bg-etaam-surface"
                       }`}
                     />
@@ -257,7 +257,7 @@ export function StemAndBeadChart({ series }: { series: MealActivitySeries }) {
                         point.total === 0
                           ? "bg-transparent"
                           : beatsTarget
-                            ? "bg-gradient-to-b from-etaam-primary to-etaam-primary/20"
+                            ? "bg-etaam-primary/70"
                             : "bg-etaam-ink-muted/35"
                       }`}
                     />

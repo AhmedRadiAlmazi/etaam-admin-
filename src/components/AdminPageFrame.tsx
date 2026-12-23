@@ -18,11 +18,11 @@ export function AdminPageFrame({
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 pb-6 mb-7 border-b border-etaam-border/75">
         <div className="min-w-0">
           {eyebrow ? (
-            <p className="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-etaam-primary bg-etaam-light px-2.5 py-1 rounded-full mb-2.5">
+            <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-etaam-accent-text bg-etaam-light px-2.5 py-1 rounded-full mb-2.5">
               {eyebrow}
             </p>
           ) : null}
-          <h1 className="font-display text-2xl sm:text-[30px] font-black text-etaam-ink tracking-tight leading-snug">
+          <h1 className="font-display text-2xl sm:text-[30px] font-bold text-etaam-ink leading-snug">
             {title}
           </h1>
           {subtitle ? (

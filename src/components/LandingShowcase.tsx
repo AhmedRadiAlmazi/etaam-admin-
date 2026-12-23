@@ -21,8 +21,8 @@ import {
   PlusCircle,
   ShieldCheck,
   Snowflake,
-  Sparkles,
   UtensilsCrossed,
+  Check,
 } from "lucide-react";
 import { EtaamLogo } from "./EtaamLogo";
 import { ThemeToggle } from "./ThemeProvider";
@@ -81,16 +81,16 @@ const PREVIEW_TABS: {
 }[] = [
     {
       id: "home",
-      label: "الرئيسية الذكية",
+      label: "الرئيسية",
       title: "أقرب حاوية والوجبات المتاحة لحظياً",
       desc: "يعرض التطبيق فور فتحه أقرب حاوية لك مع المسافة الدقيقة وحالة التبريد وقائمة الوجبات الطازجة المتوفرة الآن دون تسجيل دخول.",
-      icon: Sparkles,
+      icon: Compass,
     },
     {
       id: "map",
       label: "الخريطة الحية",
-      title: "رادار ذكي لحاويات الحي المبردة والعادية",
-      desc: "استعرض توزيع الحاويات حولك على خريطة تفاعلية سريعة، وميّز بين الحاويات المبردة للأطعمة المطبوخة والعادية للمخبوزات والتمور.",
+      title: "توزيع حاويات الحي المبردة والعادية",
+      desc: "استعرض توزيع الحاويات حولك على خريطة تفاعلية، وميّز بين الحاويات المبردة للأطعمة المطبوخة والعادية للمخبوزات والتمور.",
       icon: MapPin,
     },
     {
@@ -166,19 +166,7 @@ export function LandingShowcase() {
       </header>
 
       {/* HERO SECTION */}
-      <section className="etaam-hero-aurora relative pt-10 pb-20 sm:pt-16 sm:pb-28 px-4 sm:px-6">
-        {/* Ambient Moving Glow Orbs */}
-        <motion.div
-          animate={{ y: [0, -18, 0], x: [0, 12, 0] }}
-          transition={{ duration: 9, repeat: Infinity, ease: "easeInOut" }}
-          className="pointer-events-none absolute -top-12 right-[8%] h-72 w-72 rounded-full bg-etaam-glow/15 blur-3xl"
-        />
-        <motion.div
-          animate={{ y: [0, 20, 0], x: [0, -14, 0] }}
-          transition={{ duration: 11, repeat: Infinity, ease: "easeInOut" }}
-          className="pointer-events-none absolute top-28 left-[6%] h-80 w-80 rounded-full bg-etaam-amber-glow/14 blur-3xl"
-        />
-
+      <section className="relative pt-10 pb-20 sm:pt-16 sm:pb-28 px-4 sm:px-6">
         <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-10 items-center relative z-10">
           {/* Right Column (RTL): Editorial Copy & CTAs */}
           <motion.div
@@ -187,21 +175,18 @@ export function LandingShowcase() {
             transition={{ duration: 0.7, ease: EASE_OUT }}
             className="lg:col-span-6 space-y-7"
           >
-            <div className="inline-flex items-center gap-2.5 rounded-full bg-etaam-surface/90 border border-etaam-border px-4 py-1.5 shadow-sm">
-              <span className="relative flex h-2.5 w-2.5">
-                <span className="etaam-pulse-ring absolute inline-flex h-full w-full rounded-full bg-etaam-primary" />
-                <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-etaam-primary" />
-              </span>
-              <span className="text-xs font-bold text-etaam-primary">
-                مجانية بالكامل • بدون تسجيل • وضع ليلي ونهاري
+            <div className="inline-flex items-center gap-2.5 rounded-full bg-etaam-surface border border-etaam-border px-3.5 py-1.5">
+              <span className="inline-flex rounded-full h-2 w-2 bg-etaam-primary" />
+              <span className="text-xs font-medium text-etaam-accent-text">
+                مجانية بالكامل · بدون تسجيل · وضع ليلي ونهاري
               </span>
             </div>
 
-            <h1 className="font-display text-4xl sm:text-5xl xl:text-[56px] font-black leading-[1.18] tracking-tight text-etaam-ink">
+            <h1 className="font-display text-4xl sm:text-5xl xl:text-[54px] font-bold leading-[1.3] text-etaam-ink">
               نشارك الفائض،
               <br />
-              <span className="bg-gradient-to-l from-[#ff7c3c] via-[#f0552f] to-[#e2372a] bg-clip-text text-transparent">
-                ونصنع الأثر بكرامة.
+              <span className="text-etaam-primary">
+                ونصنع الأثر بكرامة
               </span>
             </h1>
 
@@ -281,52 +266,40 @@ export function LandingShowcase() {
             transition={{ duration: 0.85, delay: 0.12, ease: EASE_OUT }}
             className="lg:col-span-6 relative flex items-center justify-center py-6"
           >
-            {/* Soft Decorative Halo */}
-            <div className="absolute h-[360px] w-[360px] sm:h-[420px] sm:w-[420px] rounded-full bg-gradient-to-tr from-etaam-primary/20 via-etaam-glow/15 to-etaam-amber-glow/20 blur-2xl" />
-
             {/* Floating Live Card Top-Right */}
-            <motion.div
-              animate={{ y: [0, -10, 0] }}
-              transition={{ duration: 4.8, repeat: Infinity, ease: "easeInOut" }}
-              className="hidden sm:flex items-center gap-3 absolute -top-2 right-2 lg:right-0 z-20 etaam-glass rounded-2xl px-4 py-3 shadow-etaam-lg"
+            <div
+              className="hidden sm:flex items-center gap-3 absolute -top-2 end-2 lg:end-0 z-20 etaam-glass rounded-2xl px-4 py-3 shadow-etaam"
             >
               <div className="h-10 w-10 rounded-xl bg-etaam-cooling-light text-etaam-cooling flex items-center justify-center shrink-0">
                 <Snowflake className="h-5 w-5" />
               </div>
               <div>
-                <p className="text-xs font-extrabold text-etaam-ink">
+                <p className="text-xs font-semibold text-etaam-ink">
                   حاوية حي حدة المبردة
                 </p>
-                <p className="text-[11px] text-etaam-ink-muted flex items-center gap-1.5 mt-0.5">
-                  <span className="h-2 w-2 rounded-full bg-etaam-glow inline-block" />
-                  <span>على بُعد 350م • 4 وجبات متاحة</span>
+                <p className="text-[11px] text-etaam-ink-muted flex items-center gap-1.5 mt-0.5 tabular-nums">
+                  <span className="h-1.5 w-1.5 rounded-full bg-etaam-primary inline-block" />
+                  <span>على بُعد 350م · 4 وجبات متاحة</span>
                 </p>
               </div>
-            </motion.div>
+            </div>
 
             {/* Floating Impact Card Bottom-Left */}
-            <motion.div
-              animate={{ y: [0, 10, 0] }}
-              transition={{
-                duration: 5.4,
-                delay: 0.6,
-                repeat: Infinity,
-                ease: "easeInOut",
-              }}
-              className="hidden sm:flex items-center gap-3 absolute -bottom-2 left-2 lg:left-0 z-20 etaam-glass rounded-2xl px-4 py-3 shadow-etaam-lg"
+            <div
+              className="hidden sm:flex items-center gap-3 absolute -bottom-2 start-2 lg:start-0 z-20 etaam-glass rounded-2xl px-4 py-3 shadow-etaam"
             >
               <div className="h-10 w-10 rounded-xl bg-etaam-amber-light text-etaam-amber flex items-center justify-center shrink-0">
-                <Sparkles className="h-5 w-5" />
+                <CheckCircle2 className="h-5 w-5" />
               </div>
               <div>
-                <p className="text-xs font-extrabold text-etaam-ink">
-                  تم حفظ +12 وجبة اليوم
+                <p className="text-xs font-semibold text-etaam-ink">
+                  تم حفظ <bdi dir="ltr">+12</bdi> وجبة اليوم
                 </p>
                 <p className="text-[11px] text-etaam-ink-muted mt-0.5">
                   في نطاق 3 كم من موقعك الحالي
                 </p>
               </div>
-            </motion.div>
+            </div>
 
             {/* Smartphone Frame */}
             <div className="relative z-10 w-[300px] sm:w-[330px] rounded-[42px] bg-[#1f2124] p-3 shadow-[0_32px_70px_-20px_rgba(0,0,0,0.55)] ring-1 ring-white/10">
@@ -521,11 +494,11 @@ export function LandingShowcase() {
             transition={{ duration: 0.55, ease: EASE_OUT }}
             className="max-w-2xl mb-14"
           >
-            <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-etaam-primary bg-etaam-light px-3.5 py-1.5 rounded-full mb-3">
-              <Sparkles className="h-3.5 w-3.5" />
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-etaam-accent-text bg-etaam-light px-3.5 py-1.5 rounded-full mb-3">
+              <UtensilsCrossed className="h-3.5 w-3.5" />
               <span>رحلة بسيطة تناسب الجميع</span>
             </span>
-            <h2 className="font-display text-3xl sm:text-4xl font-black text-etaam-ink leading-tight">
+            <h2 className="font-display text-3xl sm:text-4xl font-bold text-etaam-ink leading-snug">
               ثلاث خطوات فقط لتحويل الفائض إلى أثرٍ حيّ
             </h2>
             <p className="text-sm sm:text-base text-etaam-ink-muted mt-3 leading-relaxed">
@@ -745,11 +718,11 @@ export function LandingShowcase() {
         <div className="max-w-7xl mx-auto">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
             <div className="lg:col-span-6 space-y-6">
-              <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-etaam-primary bg-etaam-light px-3.5 py-1.5 rounded-full">
-                <Sparkles className="h-3.5 w-3.5" />
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-etaam-accent-text bg-etaam-light px-3.5 py-1.5 rounded-full">
+                <Compass className="h-3.5 w-3.5" />
                 <span>تجربة التطبيق التفاعلية</span>
               </span>
-              <h2 className="font-display text-3xl sm:text-4xl font-black text-etaam-ink leading-tight">
+              <h2 className="font-display text-3xl sm:text-4xl font-bold text-etaam-ink leading-snug">
                 واجهات عصرية متناغمة بين الموقع والتطبيق
               </h2>
               <p className="text-sm sm:text-base text-etaam-ink-muted leading-relaxed">
@@ -927,7 +900,10 @@ export function LandingShowcase() {
                             </p>
                           </div>
                           <div className="rounded-2xl bg-etaam-primary text-white p-3.5 text-center text-xs font-extrabold shadow-etaam-glow">
-                            تأكيد وضع الطعام في الحاوية ✓
+                            <span className="inline-flex items-center gap-1.5">
+              <span>تأكيد وضع الطعام في الحاوية</span>
+              <Check className="h-3.5 w-3.5" />
+            </span>
                           </div>
                         </div>
                       ) : null}

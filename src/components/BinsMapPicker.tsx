@@ -117,7 +117,7 @@ export function BinsMapPicker({
 
         popupEl.appendChild(
           document.createTextNode(
-            bin.hasCooling ? "❄️ حاوية مبردة" : "🧡 حاوية عادية"
+            bin.hasCooling ? "حاوية مبردة" : "حاوية عادية"
           )
         );
         popupEl.appendChild(document.createElement("br"));

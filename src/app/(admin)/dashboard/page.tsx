@@ -65,19 +65,16 @@ export default async function DashboardPage() {
         </div>
       ) : null}
 
-      {/* Ignara-Style Greeting Header */}
+      {/* Dashboard Header */}
       <header className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
         <div className="min-w-0">
-          <p className="text-xs font-medium text-etaam-ink-muted mb-1">
-            أهلاً بك، فريق عمليات إطعام
-          </p>
-          <h1 className="font-display text-[26px] sm:text-[32px] font-bold text-etaam-ink tracking-tight leading-tight">
-            إطعام اليوم
+          <h1 className="font-display text-[26px] sm:text-[32px] font-bold text-etaam-ink leading-snug">
+            لوحة العمليات
           </h1>
-          <p className="text-[12.5px] text-etaam-ink-muted mt-1 leading-relaxed tabular-nums">
+          <p className="text-[13px] text-etaam-ink-muted mt-1 leading-relaxed tabular-nums">
             {stats.availableFood} وجبات متاحة · {stats.pendingDepositFood}{" "}
             بانتظار الإيداع · {stats.openReports} بلاغ مفتوح · {stats.totalBins}{" "}
-            حاوية نشطة.
+            حاوية نشطة
           </p>
         </div>
 
@@ -105,7 +102,7 @@ export default async function DashboardPage() {
             </span>
           </div>
 
-          <p className="font-display text-[26px] sm:text-4xl font-bold text-white tabular-nums tracking-tight leading-none my-1.5">
+          <p className="font-display text-[26px] sm:text-4xl font-bold text-white tabular-nums leading-none my-1.5">
             {stats.claimedFood}
           </p>
 
@@ -135,7 +132,7 @@ export default async function DashboardPage() {
               الحاويات
             </span>
           </div>
-          <p className="font-display text-[26px] sm:text-4xl font-bold text-etaam-ink tabular-nums tracking-tight leading-none my-1.5">
+          <p className="font-display text-[26px] sm:text-4xl font-bold text-etaam-ink tabular-nums leading-none my-1.5">
             {stats.totalBins}
           </p>
           <div className="flex flex-wrap items-center gap-1.5">
@@ -154,7 +151,7 @@ export default async function DashboardPage() {
               الأجهزة المثبّتة
             </span>
           </div>
-          <p className="font-display text-[26px] sm:text-4xl font-bold text-etaam-ink tabular-nums tracking-tight leading-none my-1.5">
+          <p className="font-display text-[26px] sm:text-4xl font-bold text-etaam-ink tabular-nums leading-none my-1.5">
             {stats.installedDevices}
           </p>
           <div className="flex flex-wrap items-center gap-1.5">

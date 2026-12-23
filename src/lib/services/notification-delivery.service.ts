@@ -18,9 +18,10 @@ export interface NotificationDeliveryPayload {
   recipientUid?: string | null;
   targetGeohashPrefix?: string | null;
   radiusKm?: number;
-  /** Either `topic` (e.g. `geo_xxxxx`) or `token` (direct FCM token). */
+  /** Either `topic` (e.g. `geo_xxxxx`), `token` (single FCM token), or `tokens` (multicast excluding specific users). */
   fcmTopic?: string | null;
   fcmToken?: string | null;
+  fcmTokens?: string[] | null;
   data?: Record<string, string>;
 }
 
@@ -52,7 +53,7 @@ function computeNextRetryAt(attempts: number, nowMs: number): Timestamp {
  */
 export async function deliverNotificationReliably(
   db: FirebaseFirestore.Firestore,
-  messaging: Pick<Messaging, "send"> | null,
+  messaging: (Pick<Messaging, "send"> & Partial<Pick<Messaging, "sendEachForMulticast">>) | null,
   payload: NotificationDeliveryPayload
 ): Promise<NotificationDeliveryResult> {
   const jobId = `notif_${payload.dedupeKey}`;
@@ -93,8 +94,17 @@ export async function deliverNotificationReliably(
     }
   }
 
-  // 3. Send FCM push if a topic or token was provided
-  const hasPushTarget = Boolean(payload.fcmTopic || payload.fcmToken);
+  // 3. Send FCM push if a topic, token, or multicast token list was provided
+  const uniqueTokens = Array.from(
+    new Set(
+      (payload.fcmTokens ?? [])
+        .map((t) => (typeof t === "string" ? t.trim() : ""))
+        .filter((t) => t.length > 0)
+    )
+  );
+  const hasPushTarget = Boolean(
+    payload.fcmTopic || payload.fcmToken || uniqueTokens.length > 0
+  );
   if (!hasPushTarget) {
     await jobRef.set(
       {
@@ -173,6 +183,25 @@ export async function deliverNotificationReliably(
         topic: payload.fcmTopic,
         ...baseMessage,
       });
+    } else if (uniqueTokens.length > 0) {
+      const BATCH_SIZE = 500;
+      if (typeof messaging.sendEachForMulticast === "function") {
+        for (let i = 0; i < uniqueTokens.length; i += BATCH_SIZE) {
+          await messaging.sendEachForMulticast({
+            tokens: uniqueTokens.slice(i, i + BATCH_SIZE),
+            ...baseMessage,
+          });
+        }
+      } else {
+        await Promise.allSettled(
+          uniqueTokens.map((token) =>
+            messaging.send({
+              token,
+              ...baseMessage,
+            })
+          )
+        );
+      }
     } else if (payload.fcmToken) {
       await messaging.send({
         token: payload.fcmToken,

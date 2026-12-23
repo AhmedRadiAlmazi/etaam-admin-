@@ -12,56 +12,50 @@ export function EtaamLogo({
   subtitle?: string;
 }) {
   return (
-    <div className="group inline-flex items-center gap-3 select-none">
+    <div className="inline-flex items-center gap-3 select-none">
       <div
-        className="relative shrink-0 transition-transform duration-300 ease-out group-hover:scale-105 group-hover:-rotate-2"
+        className="relative shrink-0"
         style={{ width: size, height: size }}
       >
-        <div
-          className={`absolute inset-0 rounded-full blur-md transition-opacity duration-300 ${
-            inverted
-              ? "bg-orange-400/40 opacity-75 group-hover:opacity-100"
-              : "bg-etaam-primary/35 opacity-45 group-hover:opacity-90"
-          }`}
-        />
         <img
           src="/etaam-logo.svg?v=6"
           alt="شعار إطعام"
           width={size}
           height={size}
           style={{ width: size, height: size }}
-          className={`relative rounded-full object-contain shadow-md ${
+          className={`relative rounded-full object-contain ${
             inverted
-              ? "ring-1 ring-white/30"
-              : "ring-1 ring-etaam-indigo/20 dark:ring-white/20"
+              ? "ring-1 ring-white/25"
+              : "ring-1 ring-etaam-border-2"
           }`}
         />
       </div>
 
       {showWordmark ? (
-        <div className="leading-tight">
+        <div className="leading-snug">
           <div className="flex items-baseline gap-2">
             <span
-              className={`font-display font-black text-xl tracking-tight ${
+              className={`font-display font-bold text-xl ${
                 inverted ? "text-white" : "text-etaam-ink"
               }`}
             >
               إطعام
             </span>
-            <span
-              className={`text-[10px] font-extrabold tracking-[0.14em] uppercase px-1.5 py-0.5 rounded-md ${
+            <bdi
+              dir="ltr"
+              className={`text-[11px] font-medium px-1.5 py-0.5 rounded-md ${
                 inverted
                   ? "bg-white/15 text-amber-200"
-                  : "bg-etaam-light text-etaam-primary"
+                  : "bg-etaam-light text-etaam-accent-text"
               }`}
             >
               Et&apos;aam
-            </span>
+            </bdi>
           </div>
           {subtitle ? (
             <p
-              className={`text-[11.5px] mt-0.5 font-medium ${
-                inverted ? "text-indigo-100/80" : "text-etaam-ink-muted"
+              className={`text-[12px] mt-0.5 font-normal ${
+                inverted ? "text-white/75" : "text-etaam-ink-muted"
               }`}
             >
               {subtitle}

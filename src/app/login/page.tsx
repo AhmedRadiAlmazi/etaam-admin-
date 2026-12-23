@@ -112,7 +112,7 @@ export default function LoginPage() {
 
         <div className="w-full max-w-md mx-auto my-10 etaam-enter">
           <div className="mb-8">
-            <h1 className="text-2xl sm:text-3xl font-bold text-etaam-ink tracking-tight">
+            <h1 className="text-2xl sm:text-3xl font-bold text-etaam-ink">
               تسجيل دخول الإدارة
             </h1>
             <p className="text-sm text-etaam-ink-muted mt-2 leading-relaxed">
@@ -141,15 +141,16 @@ export default function LoginPage() {
                 البريد الإلكتروني
               </label>
               <div className="relative">
-                <Mail className="h-4 w-4 text-etaam-ink-muted absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Mail className="h-4 w-4 text-etaam-ink-muted absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   id="admin-email"
                   type="email"
+                  dir="ltr"
                   required
                   autoComplete="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="etaam-input pr-10"
+                  className="etaam-input ps-10 text-end"
                   placeholder="admin@etaam.org"
                 />
               </div>
@@ -163,7 +164,7 @@ export default function LoginPage() {
                 كلمة المرور
               </label>
               <div className="relative">
-                <Lock className="h-4 w-4 text-etaam-ink-muted absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Lock className="h-4 w-4 text-etaam-ink-muted absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   id="admin-password"
                   type={showPassword ? "text" : "password"}
@@ -171,14 +172,14 @@ export default function LoginPage() {
                   autoComplete="current-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="etaam-input pr-10 pl-10"
+                  className="etaam-input ps-10 pe-10"
                   placeholder="••••••••"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
                   aria-label={showPassword ? "إخفاء كلمة المرور" : "إظهار كلمة المرور"}
-                  className="absolute left-3 top-1/2 -translate-y-1/2 p-1 text-etaam-ink-muted hover:text-etaam-ink transition-colors"
+                  className="absolute end-3 top-1/2 -translate-y-1/2 p-1 text-etaam-ink-muted hover:text-etaam-ink transition-colors"
                 >
                   {showPassword ? (
                     <EyeOff className="h-4 w-4" />
@@ -225,10 +226,10 @@ export default function LoginPage() {
         </div>
 
         <div className="relative z-10 max-w-xl my-auto py-10">
-          <h2 className="text-3xl xl:text-4xl font-bold leading-[1.3] tracking-tight text-white">
+          <h2 className="text-3xl xl:text-4xl font-bold leading-[1.35] text-white">
             حفظ النعمة مسؤولية،
             <br />
-            <span className="text-amber-200">والمشاركة بكرامة للجميع.</span>
+            <span className="text-amber-200">والمشاركة بكرامة للجميع</span>
           </h2>
           <p className="mt-5 text-base text-emerald-100/90 leading-relaxed max-w-lg">
             صُممت منصة إطعام لتصل فائض الطعام النظيف إلى مستفيدي الحي بسلاسة تامة وخصوصية كاملة، عبر شبكة حاويات منظمة ومعايير سلامة غذائية دقيقة.

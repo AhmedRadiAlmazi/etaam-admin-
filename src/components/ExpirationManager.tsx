@@ -594,7 +594,7 @@ export function ExpirationManager({
                       <td className="py-3.5 px-4">
                         <p className="font-bold text-etaam-ink">{cat.nameAr}</p>
                         <p className="text-xs text-etaam-ink-muted">
-                          {cat.requiresCooling ? "❄️ يتطلب حاوية مبردة" : "🧡 حاوية عادية أو مبردة"}
+                          {cat.requiresCooling ? "يتطلب حاوية مبردة" : "حاوية عادية أو مبردة"}
                         </p>
                       </td>
                       <td className="py-3.5 px-4">

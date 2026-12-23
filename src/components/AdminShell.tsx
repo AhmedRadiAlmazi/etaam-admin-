@@ -523,8 +523,8 @@ export function AdminLayoutShell({
       className="fixed sm:absolute left-3 right-3 sm:right-auto sm:left-0 top-[68px] sm:top-[calc(100%+10px)] sm:w-[270px] z-50 etaam-console-panel overflow-hidden shadow-etaam-lg p-1.5"
     >
       <div className="px-3 py-2.5 border-b border-etaam-border mb-1">
-        <p className="text-[11px] font-extrabold text-etaam-ink-muted tracking-wide uppercase truncate">
-          مدير إطعام · {user?.email ?? "admin"}
+        <p className="text-[11px] font-medium text-etaam-ink-muted truncate">
+          مدير إطعام · <bdi dir="ltr">{user?.email ?? "admin"}</bdi>
         </p>
       </div>
 

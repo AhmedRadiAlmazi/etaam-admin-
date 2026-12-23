@@ -731,7 +731,7 @@ export function BinsManager({ initialBins }: { initialBins: BinRecord[] }) {
                       })
                     }
                   />
-                  <span>حاوية مبردة ❄️</span>
+                  <span>حاوية مبردة</span>
                 </label>
               </div>
               <div className="sm:col-span-2 flex justify-end gap-2 pt-2">

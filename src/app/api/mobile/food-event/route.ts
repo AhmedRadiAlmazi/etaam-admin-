@@ -234,6 +234,32 @@ export async function POST(request: Request) {
       data.binName ?? "حاوية قريبة"
     }`;
 
+    // Collect FCM tokens of nearby users EXCEPT the publisher so they never
+    // receive a "new food nearby" notification for their own meal.
+    const nearbyTokens: string[] = [];
+    if (geohash5) {
+      const nearbyUsersSnap = await db
+        .collection("users")
+        .where("lastKnownGeohash5", "==", geohash5)
+        .limit(500)
+        .get()
+        .catch(() => null);
+
+      if (nearbyUsersSnap) {
+        const seen = new Set<string>();
+        for (const doc of nearbyUsersSnap.docs) {
+          if (doc.id === decoded.uid) continue;
+          const u = doc.data() ?? {};
+          if (u.notificationsEnabled === false) continue;
+          const tok = typeof u.fcmToken === "string" ? u.fcmToken.trim() : "";
+          if (tok && !seen.has(tok)) {
+            seen.add(tok);
+            nearbyTokens.push(tok);
+          }
+        }
+      }
+    }
+
     const delivery = await deliverNotificationReliably(db, messaging, {
       dedupeKey: `food_available_${foodItemId}`,
       notificationType: "new_food_nearby",
@@ -244,7 +270,7 @@ export async function POST(request: Request) {
       targetGeohashPrefix: geohash5 || null,
       radiusKm,
       recipientUid: null,
-      fcmTopic: geohash5 ? `geo_${geohash5}` : null,
+      fcmTokens: nearbyTokens.length > 0 ? nearbyTokens : null,
     });
 
     // Opportunistic lease-guarded expiration sweep (non-fatal)

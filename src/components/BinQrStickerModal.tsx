@@ -47,8 +47,8 @@ export function BinQrStickerModal({
     const safeLoc = escapeHtml(locationLabel || bin.address || "حاوية إطعام المجتمعية");
     const safeId = escapeHtml(bin.id);
     const coolingText = bin.hasCooling
-      ? "❄️ حاوية مبردة (4°C) — مناسبة للأطعمة المطبوخة والألبان"
-      : "📦 حاوية عادية — مناسبة للمخبوزات والتمور والأطعمة الجافة فقط";
+      ? "حاوية مبردة (4°C) — مناسبة للأطعمة المطبوخة والألبان"
+      : "حاوية عادية — مناسبة للمخبوزات والتمور والأطعمة الجافة فقط";
 
     win.document.write(`<!DOCTYPE html>
 <html lang="ar" dir="rtl">
@@ -212,7 +212,7 @@ export function BinQrStickerModal({
                   <span>حاوية مبردة 4°C</span>
                 </>
               ) : (
-                <span>📦 حاوية عادية (مخبوزات وجاف)</span>
+                <span>حاوية عادية (مخبوزات وجاف)</span>
               )}
             </div>
 
@@ -227,7 +227,7 @@ export function BinQrStickerModal({
               {qrPayload}
             </p>
 
-            <div className="text-right rounded-xl bg-slate-50 border border-slate-200 p-3 text-[11px] text-slate-700 space-y-1">
+            <div className="text-start rounded-xl bg-slate-50 border border-slate-200 p-3 text-[11px] text-slate-700 space-y-1">
               <p className="font-bold flex items-center gap-1 text-slate-900">
                 <ShieldAlert className="h-3.5 w-3.5 text-orange-600" />
                 <span>إرشادات السلامة الغذائية:</span>
