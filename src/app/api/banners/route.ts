@@ -188,6 +188,8 @@ export async function POST(request: Request) {
     phoneClicks: 0,
     mapClicks: 0,
     linkClicks: 0,
+    postContractImpressions: 0,
+    postContractClicks: 0,
     sortOrder,
     isActive: true,
     createdAt: FieldValue.serverTimestamp(),

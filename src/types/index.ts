@@ -156,6 +156,8 @@ export interface BannerRecord {
   phoneClicks?: number;
   mapClicks?: number;
   linkClicks?: number;
+  postContractImpressions?: number;
+  postContractClicks?: number;
 }
 
 export interface NotificationRecord {

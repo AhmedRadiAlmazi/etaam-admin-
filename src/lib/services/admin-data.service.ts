@@ -720,6 +720,12 @@ export async function listBanners(): Promise<BannerRecord[]> {
       phoneClicks: Number.isFinite(Number(d.phoneClicks)) ? Number(d.phoneClicks) : 0,
       mapClicks: Number.isFinite(Number(d.mapClicks)) ? Number(d.mapClicks) : 0,
       linkClicks: Number.isFinite(Number(d.linkClicks)) ? Number(d.linkClicks) : 0,
+      postContractImpressions: Number.isFinite(Number(d.postContractImpressions))
+        ? Number(d.postContractImpressions)
+        : 0,
+      postContractClicks: Number.isFinite(Number(d.postContractClicks))
+        ? Number(d.postContractClicks)
+        : 0,
     };
   });
 }

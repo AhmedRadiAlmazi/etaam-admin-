@@ -1,4 +1,5 @@
 import type { BannerRecord } from "@/types";
+import { getBannerScheduleInfo, formatArabicDays } from "./banner-schedule";
 
 const THEME_LABELS: Record<BannerRecord["colorTheme"], string> = {
   emerald: "النمط الأساسي",
@@ -489,12 +490,20 @@ export async function downloadBannersReportPdf(
             <div><span class="lbl">مشاهدة:</span> <strong>${(b.impressionsCount ?? 0).toLocaleString("en-US")}</strong></div>
             <div><span class="lbl">نقرة:</span> <strong>${(b.clicksCount ?? 0).toLocaleString("en-US")}</strong></div>
             <div style="color:${BRAND.coralDark};font-weight:700;">CTR: ${calcCtr(b.impressionsCount ?? 0, b.clicksCount ?? 0)}</div>
+            ${
+              (b.postContractImpressions ?? 0) > 0 || (b.postContractClicks ?? 0) > 0
+                ? `<div style="color:#b91c1c;font-size:8.4px;font-weight:700;">بعد العقد: ${b.postContractImpressions ?? 0}م / ${b.postContractClicks ?? 0}ن</div>`
+                : ""
+            }
           </td>
           <td class="c-order">${escapeHtml(b.sortOrder)}</td>
           <td class="c-status">
             <span class="st ${b.isActive ? "st-on" : "st-off"}">
-              <span class="dot"></span>${b.isActive ? "مفعّل" : "مخفي"}
+              <span class="dot"></span>${escapeHtml(getBannerScheduleInfo(b).shortStatus)}
             </span>
+            <div style="font-size:8.2px;color:${BRAND.inkMuted};margin-top:2px;white-space:normal;line-height:1.3;">${escapeHtml(
+              getBannerScheduleInfo(b).badgeText
+            )}</div>
           </td>
         </tr>
       `;
@@ -657,6 +666,19 @@ export async function downloadSingleBannerPdf(banner: BannerRecord): Promise<voi
   const mpClicks = banner.mapClicks ?? 0;
   const lnClicks = banner.linkClicks ?? 0;
   const totalActions = waClicks + phClicks + mpClicks + lnClicks;
+  const postImp = banner.postContractImpressions ?? 0;
+  const postClk = banner.postContractClicks ?? 0;
+  const inContractImp = Math.max(0, impressions - postImp);
+  const inContractClk = Math.max(0, clicks - postClk);
+  const schedule = getBannerScheduleInfo(banner);
+  const avgImpPerDay =
+    schedule.elapsedDays && schedule.elapsedDays > 0
+      ? (inContractImp / schedule.elapsedDays).toFixed(1)
+      : "—";
+  const avgClkPerDay =
+    schedule.elapsedDays && schedule.elapsedDays > 0
+      ? (inContractClk / schedule.elapsedDays).toFixed(1)
+      : "—";
 
   const html = `<!DOCTYPE html>
 <html lang="ar" dir="rtl">
@@ -718,8 +740,8 @@ export async function downloadSingleBannerPdf(banner: BannerRecord): Promise<voi
     </div>
 
     <div class="meta-strip">
-      <div class="ms-item"><div class="ms-k">حالة النشر</div><div class="ms-v ${banner.isActive ? "coral" : ""}">${banner.isActive ? "مفعّل في التطبيق" : "مخفي / متوقف"}</div></div>
-      <div class="ms-item"><div class="ms-k">التصنيف</div><div class="ms-v">${banner.isAd ? "إعلان (شارة إعلان)" : "بنر / تنبيه"}</div></div>
+      <div class="ms-item"><div class="ms-k">حالة العقد</div><div class="ms-v ${schedule.state === "expired" ? "coral" : ""}">${escapeHtml(schedule.badgeText)}</div></div>
+      <div class="ms-item"><div class="ms-k">مدة العقد</div><div class="ms-v">${schedule.contractDays !== null ? escapeHtml(formatArabicDays(schedule.contractDays)) : "مدة مفتوحة"}</div></div>
       <div class="ms-item"><div class="ms-k">نوع العرض</div><div class="ms-v">${banner.imageUrl ? "صورة" : `نصي — ${escapeHtml(THEME_LABELS[banner.colorTheme])}`}</div></div>
       <div class="ms-item"><div class="ms-k">فترة الحملة</div><div class="ms-v">${escapeHtml(formatCampaignPeriod(banner))}</div></div>
     </div>
@@ -739,6 +761,22 @@ export async function downloadSingleBannerPdf(banner: BannerRecord): Promise<voi
           اتصال: <strong>${phClicks.toLocaleString("en-US")}</strong> &nbsp;·&nbsp;
           الخريطة: <strong>${mpClicks.toLocaleString("en-US")}</strong> &nbsp;·&nbsp;
           الرابط الخارجي: <strong>${lnClicks.toLocaleString("en-US")}</strong>
+        </td>
+      </tr>
+      <tr>
+        <th>أثناء مدة العقد / بعد الانتهاء</th>
+        <td>
+          أثناء العقد: <strong>${inContractImp.toLocaleString("en-US")} مشاهدة</strong> · <strong>${inContractClk.toLocaleString("en-US")} نقرة</strong>
+          &nbsp;|&nbsp;
+          بعد انتهاء العقد: <strong style="color:${postImp > 0 || postClk > 0 ? "#b91c1c" : BRAND.ink};">${postImp.toLocaleString("en-US")} مشاهدة · ${postClk.toLocaleString("en-US")} نقرة</strong>
+        </td>
+      </tr>
+      <tr>
+        <th>متوسط الأداء اليومي</th>
+        <td>
+          <strong>${avgImpPerDay}</strong> مشاهدة/يوم &nbsp;·&nbsp;
+          <strong>${avgClkPerDay}</strong> نقرة/يوم
+          ${schedule.elapsedDays !== null ? ` &nbsp;(خلال ${escapeHtml(formatArabicDays(schedule.elapsedDays))})` : ""}
         </td>
       </tr>
     </table>

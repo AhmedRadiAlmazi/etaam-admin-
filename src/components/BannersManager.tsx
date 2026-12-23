@@ -25,6 +25,20 @@ import {
   downloadBannersReportPdf,
   downloadSingleBannerPdf,
 } from "@/lib/utils/banner-pdf-export";
+import {
+  getBannerScheduleInfo,
+  formatArabicDays,
+  type BannerScheduleState,
+} from "@/lib/utils/banner-schedule";
+
+const SCHEDULE_BADGE_CLASSES: Record<BannerScheduleState, string> = {
+  scheduled: "bg-indigo-100 text-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-300",
+  active: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300",
+  open: "bg-etaam-light text-etaam-primary",
+  expiring_soon: "bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300",
+  expired: "bg-rose-100 text-rose-800 dark:bg-rose-950/50 dark:text-rose-300",
+  paused: "bg-etaam-soft text-etaam-ink-muted",
+};
 import { uploadAdminBannerToR2 } from "@/lib/utils/r2-browser-upload";
 import { SearchableSelect } from "./SearchableSelect";
 import { useAdminFeedback } from "./AdminFeedbackProvider";
@@ -202,8 +216,13 @@ export function BannersManager({
         { header: "تفاصيل الإعلان / العرض", value: (b) => b.details ?? "" },
         { header: "بداية الحملة", value: (b) => b.startAt ?? "" },
         { header: "نهاية الحملة", value: (b) => b.endAt ?? "" },
+        { header: "حالة العقد", value: (b) => getBannerScheduleInfo(b).badgeText },
+        { header: "الأيام المتبقية", value: (b) => getBannerScheduleInfo(b).daysRemaining ?? "" },
+        { header: "الأيام الزائدة بعد الانتهاء", value: (b) => getBannerScheduleInfo(b).daysOverdue ?? 0 },
         { header: "المشاهدات", value: (b) => b.impressionsCount ?? 0 },
         { header: "النقرات", value: (b) => b.clicksCount ?? 0 },
+        { header: "مشاهدات بعد انتهاء العقد", value: (b) => b.postContractImpressions ?? 0 },
+        { header: "نقرات بعد انتهاء العقد", value: (b) => b.postContractClicks ?? 0 },
         {
           header: "نسبة التفاعل CTR",
           value: (b) => calcCtr(b.impressionsCount ?? 0, b.clicksCount ?? 0),
@@ -1015,7 +1034,10 @@ export function BannersManager({
           {filteredBanners.map((b) => {
             const impressions = b.impressionsCount ?? 0;
             const clicks = b.clicksCount ?? 0;
+            const postImp = b.postContractImpressions ?? 0;
+            const postClk = b.postContractClicks ?? 0;
             const ctr = calcCtr(impressions, clicks);
+            const schedule = getBannerScheduleInfo(b);
             return (
               <div key={b.id} className="etaam-card p-4 space-y-3">
                 <button
@@ -1060,9 +1082,19 @@ export function BannersManager({
                   <span className="font-extrabold text-etaam-primary">
                     CTR: {ctr}
                   </span>
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10.5px] font-bold mr-auto ${SCHEDULE_BADGE_CLASSES[schedule.state]}`}
+                  >
+                    {schedule.badgeText}
+                  </span>
                   {(b.startAt || b.endAt) ? (
-                    <span className="text-etaam-ink-muted mr-auto">
-                      {b.startAt ?? "—"} ← {b.endAt ?? "مفتوح"}
+                    <span className="w-full text-[10.5px] text-etaam-ink-muted flex flex-wrap items-center gap-2 pt-1 border-t border-etaam-border/60">
+                      <span>الفترة: {b.startAt ?? "—"} ← {b.endAt ?? "مفتوح"}</span>
+                      {(postImp > 0 || postClk > 0) ? (
+                        <span className="text-rose-700 dark:text-rose-300 font-semibold">
+                          بعد انتهاء العقد: {postImp} مشاهدة · {postClk} نقرة
+                        </span>
+                      ) : null}
                     </span>
                   ) : null}
                 </div>
@@ -1536,6 +1568,9 @@ export function BannersManager({
         const ph = vb.phoneClicks ?? 0;
         const mp = vb.mapClicks ?? 0;
         const ln = vb.linkClicks ?? 0;
+        const postImp = vb.postContractImpressions ?? 0;
+        const postClk = vb.postContractClicks ?? 0;
+        const vbSchedule = getBannerScheduleInfo(vb);
         const hasCoords =
           vb.latitude !== null &&
           vb.latitude !== undefined &&
@@ -1618,6 +1653,14 @@ export function BannersManager({
                 <span className="px-2.5 py-1 rounded-full bg-etaam-soft text-etaam-ink-muted font-semibold tabular-nums">
                   الفترة: {vb.startAt || vb.endAt ? `${vb.startAt ?? "—"} ← ${vb.endAt ?? "مفتوح"}` : "مفتوحة"}
                 </span>
+                <span className={`px-2.5 py-1 rounded-full font-bold ${SCHEDULE_BADGE_CLASSES[vbSchedule.state]}`}>
+                  {vbSchedule.badgeText}
+                </span>
+                {vbSchedule.contractDays !== null ? (
+                  <span className="px-2.5 py-1 rounded-full bg-etaam-soft text-etaam-ink font-semibold">
+                    مدة العقد: {formatArabicDays(vbSchedule.contractDays)}
+                  </span>
+                ) : null}
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center tabular-nums">
@@ -1644,6 +1687,9 @@ export function BannersManager({
                 <span>اتصال: <strong>{ph}</strong></span>
                 <span>خريطة: <strong>{mp}</strong></span>
                 <span>رابط خارجي: <strong>{ln}</strong></span>
+                <span className="text-rose-700 dark:text-rose-300">
+                  بعد انتهاء العقد: <strong>{postImp} مشاهدة · {postClk} نقرة</strong>
+                </span>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">

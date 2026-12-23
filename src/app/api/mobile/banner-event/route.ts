@@ -111,10 +111,21 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "البنر غير موجود." }, { status: 404 });
   }
 
-  await bannerRef.update({
+  const endAtRaw = typeof snap.data()?.endAt === "string" ? snap.data()!.endAt.trim() : "";
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const isPostContract = /^\d{4}-\d{2}-\d{2}$/.test(endAtRaw) && todayIso > endAtRaw;
+
+  const updates: Record<string, unknown> = {
     [counterField]: FieldValue.increment(1),
     lastEventAt: FieldValue.serverTimestamp(),
-  });
+  };
+  if (isPostContract && event === "impression") {
+    updates.postContractImpressions = FieldValue.increment(1);
+  } else if (isPostContract && event === "click") {
+    updates.postContractClicks = FieldValue.increment(1);
+  }
+
+  await bannerRef.update(updates);
 
   return NextResponse.json({ ok: true });
 }
