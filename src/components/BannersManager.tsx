@@ -73,9 +73,8 @@ function BannerImagePreview({
   }
   return (
     <div
-      className={`relative w-full ${heightClass} overflow-hidden rounded-2xl border border-etaam-border ${
-        fit === "indigo" ? "bg-[#1E1B4B]" : "bg-[#111322]"
-      }`}
+      className={`relative w-full ${heightClass} overflow-hidden rounded-2xl border border-etaam-border ${fit === "indigo" ? "bg-[#1E1B4B]" : "bg-[#111322]"
+        }`}
     >
       {fit === "blur" ? (
         <>
@@ -136,7 +135,7 @@ export function BannersManager({
   const [exportingPdf, setExportingPdf] = useState(false);
   const [exportingPdfId, setExportingPdfId] = useState<string | null>(null);
   const [showCreateForm, setShowCreateForm] = useState(false);
-
+  const [viewingBanner, setViewingBanner] = useState<BannerRecord | null>(null);
   const [editingBanner, setEditingBanner] = useState<BannerRecord | null>(null);
   const [editBannerMode, setEditBannerMode] = useState<"text" | "image">("text");
   const [editTitle, setEditTitle] = useState("");
@@ -323,28 +322,28 @@ export function BannersManager({
         body: JSON.stringify(
           bannerMode === "image"
             ? {
-                title: "",
-                body: "",
-                badge: "",
-                colorTheme: "emerald",
-                imageUrl,
-                imageFit,
-                imagePath,
-                uploadId,
-                sortOrder: Number(sortOrder),
-                ...adPayload,
-              }
+              title: "",
+              body: "",
+              badge: "",
+              colorTheme: "emerald",
+              imageUrl,
+              imageFit,
+              imagePath,
+              uploadId,
+              sortOrder: Number(sortOrder),
+              ...adPayload,
+            }
             : {
-                title,
-                body,
-                badge,
-                colorTheme,
-                imageUrl: "",
-                imagePath: "",
-                uploadId: "",
-                sortOrder: Number(sortOrder),
-                ...adPayload,
-              }
+              title,
+              body,
+              badge,
+              colorTheme,
+              imageUrl: "",
+              imagePath: "",
+              uploadId: "",
+              sortOrder: Number(sortOrder),
+              ...adPayload,
+            }
         ),
       });
       setTitle("");
@@ -441,29 +440,29 @@ export function BannersManager({
         body: JSON.stringify(
           editBannerMode === "image"
             ? {
-                id: editingBanner.id,
-                title: "",
-                body: "",
-                badge: "",
-                colorTheme: editColorTheme,
-                imageUrl: editImageUrl,
-                imageFit: editImageFit,
-                ...(editImagePath ? { imagePath: editImagePath } : {}),
-                ...(editUploadId ? { uploadId: editUploadId } : {}),
-                sortOrder: Number(editSortOrder),
-                ...editAdPayload,
-              }
+              id: editingBanner.id,
+              title: "",
+              body: "",
+              badge: "",
+              colorTheme: editColorTheme,
+              imageUrl: editImageUrl,
+              imageFit: editImageFit,
+              ...(editImagePath ? { imagePath: editImagePath } : {}),
+              ...(editUploadId ? { uploadId: editUploadId } : {}),
+              sortOrder: Number(editSortOrder),
+              ...editAdPayload,
+            }
             : {
-                id: editingBanner.id,
-                title: editTitle,
-                body: editBody,
-                badge: editBadge,
-                colorTheme: editColorTheme,
-                imageUrl: "",
-                imagePath: "",
-                sortOrder: Number(editSortOrder),
-                ...editAdPayload,
-              }
+              id: editingBanner.id,
+              title: editTitle,
+              body: editBody,
+              badge: editBadge,
+              colorTheme: editColorTheme,
+              imageUrl: "",
+              imagePath: "",
+              sortOrder: Number(editSortOrder),
+              ...editAdPayload,
+            }
         ),
       });
       setEditingBanner(null);
@@ -611,22 +610,20 @@ export function BannersManager({
             <button
               type="button"
               onClick={() => setBannerMode("text")}
-              className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                bannerMode === "text"
+              className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${bannerMode === "text"
                   ? "bg-etaam-primary text-white shadow-sm"
                   : "text-etaam-ink-muted hover:text-etaam-ink"
-              }`}
+                }`}
             >
               بنر نصي ملون
             </button>
             <button
               type="button"
               onClick={() => setBannerMode("image")}
-              className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                bannerMode === "image"
+              className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${bannerMode === "image"
                   ? "bg-etaam-primary text-white shadow-sm"
                   : "text-etaam-ink-muted hover:text-etaam-ink"
-              }`}
+                }`}
             >
               بنر صورة فقط
             </button>
@@ -1021,28 +1018,35 @@ export function BannersManager({
             const ctr = calcCtr(impressions, clicks);
             return (
               <div key={b.id} className="etaam-card p-4 space-y-3">
-                {b.imageUrl ? (
-                  <BannerImagePreview
-                    src={b.imageUrl}
-                    alt={b.title || "بنر إعلاني"}
-                    fit={b.imageFit ?? "blur"}
-                    heightClass="h-32"
-                  />
-                ) : (
-                  <div
-                    className={`rounded-2xl p-4 text-white bg-gradient-to-bl ${THEME_GRADIENTS[b.colorTheme]}`}
-                  >
-                    {b.badge ? (
-                      <span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-white/20 mb-2">
-                        {b.badge}
-                      </span>
-                    ) : null}
-                    <h3 className="font-bold text-base">{b.title}</h3>
-                    <p className="text-xs text-white/90 mt-1 leading-relaxed">
-                      {b.body}
-                    </p>
-                  </div>
-                )}
+                <button
+                  type="button"
+                  onClick={() => setViewingBanner(b)}
+                  className="block w-full text-right cursor-pointer transition-opacity hover:opacity-95 focus:outline-none focus:ring-2 focus:ring-etaam-primary/40 rounded-2xl"
+                  title="اضغط لعرض كل بيانات البنر والإحصائيات"
+                >
+                  {b.imageUrl ? (
+                    <BannerImagePreview
+                      src={b.imageUrl}
+                      alt={b.title || "بنر إعلاني"}
+                      fit={b.imageFit ?? "blur"}
+                      heightClass="h-32"
+                    />
+                  ) : (
+                    <div
+                      className={`rounded-2xl p-4 text-white bg-gradient-to-bl ${THEME_GRADIENTS[b.colorTheme]}`}
+                    >
+                      {b.badge ? (
+                        <span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-white/20 mb-2">
+                          {b.badge}
+                        </span>
+                      ) : null}
+                      <h3 className="font-bold text-base">{b.title}</h3>
+                      <p className="text-xs text-white/90 mt-1 leading-relaxed">
+                        {b.body}
+                      </p>
+                    </div>
+                  )}
+                </button>
 
                 <div className="flex flex-wrap items-center gap-3 px-3 py-2 rounded-xl bg-etaam-soft/60 border border-etaam-border text-[11px] tabular-nums">
                   <span className="inline-flex items-center gap-1 font-bold text-etaam-ink">
@@ -1095,11 +1099,10 @@ export function BannersManager({
                       type="button"
                       disabled={busy}
                       onClick={() => handleToggle(b.id, !b.isActive)}
-                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full font-semibold transition-all active:scale-95 ${
-                        b.isActive
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full font-semibold transition-all active:scale-95 ${b.isActive
                           ? "bg-etaam-light text-etaam-primary"
                           : "bg-etaam-soft text-etaam-ink-muted"
-                      }`}
+                        }`}
                     >
                       <Power className="h-3 w-3" />
                       <span>{b.isActive ? "مفعّل (إيقاف)" : "مخفي (تفعيل)"}</span>
@@ -1178,22 +1181,20 @@ export function BannersManager({
               <button
                 type="button"
                 onClick={() => setEditBannerMode("text")}
-                className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                  editBannerMode === "text"
+                className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${editBannerMode === "text"
                     ? "bg-etaam-primary text-white shadow-sm"
                     : "text-etaam-ink-muted hover:text-etaam-ink"
-                }`}
+                  }`}
               >
                 بنر نصي ملون
               </button>
               <button
                 type="button"
                 onClick={() => setEditBannerMode("image")}
-                className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                  editBannerMode === "image"
+                className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${editBannerMode === "image"
                     ? "bg-etaam-primary text-white shadow-sm"
                     : "text-etaam-ink-muted hover:text-etaam-ink"
-                }`}
+                  }`}
               >
                 بنر صورة فقط
               </button>
@@ -1525,6 +1526,224 @@ export function BannersManager({
           </form>
         </div>
       ) : null}
+
+      {viewingBanner ? (() => {
+        const vb = viewingBanner;
+        const imp = vb.impressionsCount ?? 0;
+        const clk = vb.clicksCount ?? 0;
+        const ctr = calcCtr(imp, clk);
+        const wa = vb.whatsappClicks ?? 0;
+        const ph = vb.phoneClicks ?? 0;
+        const mp = vb.mapClicks ?? 0;
+        const ln = vb.linkClicks ?? 0;
+        const hasCoords =
+          vb.latitude !== null &&
+          vb.latitude !== undefined &&
+          vb.longitude !== null &&
+          vb.longitude !== undefined;
+        const mapsUrl = hasCoords
+          ? `https://www.google.com/maps/search/?api=1&query=${vb.latitude},${vb.longitude}`
+          : vb.locationText?.trim()
+            ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(vb.locationText.trim())}`
+            : "";
+        return (
+          <div
+            className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
+            onClick={() => setViewingBanner(null)}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="etaam-card w-full max-w-2xl max-h-[90vh] overflow-y-auto p-6 space-y-5 shadow-2xl"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h2 className="font-bold text-lg text-etaam-ink">
+                    {vb.title || vb.advertiserName || "بيانات البنر"}
+                  </h2>
+                  <p className="text-xs text-etaam-ink-muted mt-0.5 tabular-nums">
+                    المعرف: <span dir="ltr">{vb.id}</span> • الترتيب #{vb.sortOrder}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setViewingBanner(null)}
+                  className="etaam-btn-secondary shrink-0 px-3 py-1.5 text-xs"
+                >
+                  <X className="h-4 w-4" />
+                  <span>إغلاق</span>
+                </button>
+              </div>
+
+              {vb.imageUrl ? (
+                <BannerImagePreview
+                  src={vb.imageUrl}
+                  alt={vb.title || "بنر إعلاني"}
+                  fit={vb.imageFit === "cover" ? "blur" : (vb.imageFit ?? "blur")}
+                  heightClass="h-52"
+                />
+              ) : (
+                <div
+                  className={`rounded-2xl p-5 text-white bg-gradient-to-bl ${THEME_GRADIENTS[vb.colorTheme]}`}
+                >
+                  {vb.badge ? (
+                    <span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-white/20 mb-2">
+                      {vb.badge}
+                    </span>
+                  ) : null}
+                  <h3 className="font-bold text-lg">{vb.title}</h3>
+                  <p className="text-sm text-white/90 mt-1 leading-relaxed">{vb.body}</p>
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <span
+                  className={`px-2.5 py-1 rounded-full font-bold ${
+                    vb.isActive
+                      ? "bg-etaam-light text-etaam-primary"
+                      : "bg-etaam-soft text-etaam-ink-muted"
+                  }`}
+                >
+                  {vb.isActive ? "مفعّل في التطبيق" : "مخفي / متوقف"}
+                </span>
+                {vb.isAd ? (
+                  <span className="px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 font-bold">
+                    إعلان تجاري
+                  </span>
+                ) : null}
+                <span className="px-2.5 py-1 rounded-full bg-etaam-soft text-etaam-ink font-semibold">
+                  {vb.imageUrl
+                    ? `بنر صورة (${IMAGE_FIT_OPTIONS.find((o) => o.value === (vb.imageFit ?? "blur"))?.label ?? vb.imageFit})`
+                    : `بنر نصي (${THEME_LABELS[vb.colorTheme]})`}
+                </span>
+                <span className="px-2.5 py-1 rounded-full bg-etaam-soft text-etaam-ink-muted font-semibold tabular-nums">
+                  الفترة: {vb.startAt || vb.endAt ? `${vb.startAt ?? "—"} ← ${vb.endAt ?? "مفتوح"}` : "مفتوحة"}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center tabular-nums">
+                <div className="rounded-xl border border-etaam-border bg-etaam-soft/50 p-3">
+                  <div className="text-lg font-extrabold text-etaam-ink">{imp.toLocaleString("en-US")}</div>
+                  <div className="text-[11px] text-etaam-ink-muted">المشاهدات</div>
+                </div>
+                <div className="rounded-xl border border-etaam-border bg-etaam-soft/50 p-3">
+                  <div className="text-lg font-extrabold text-etaam-primary">{clk.toLocaleString("en-US")}</div>
+                  <div className="text-[11px] text-etaam-ink-muted">النقرات</div>
+                </div>
+                <div className="rounded-xl border border-etaam-border bg-etaam-soft/50 p-3">
+                  <div className="text-lg font-extrabold text-etaam-primary">{ctr}</div>
+                  <div className="text-[11px] text-etaam-ink-muted">نسبة التفاعل CTR</div>
+                </div>
+                <div className="rounded-xl border border-etaam-border bg-etaam-soft/50 p-3">
+                  <div className="text-lg font-extrabold text-etaam-ink">{(wa + ph + mp + ln).toLocaleString("en-US")}</div>
+                  <div className="text-[11px] text-etaam-ink-muted">نقرات الأزرار</div>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-etaam-border bg-etaam-soft/30 px-4 py-2.5 text-xs text-etaam-ink flex flex-wrap gap-x-5 gap-y-1 tabular-nums">
+                <span>واتساب: <strong>{wa}</strong></span>
+                <span>اتصال: <strong>{ph}</strong></span>
+                <span>خريطة: <strong>{mp}</strong></span>
+                <span>رابط خارجي: <strong>{ln}</strong></span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+                <div className="rounded-xl border border-etaam-border p-3">
+                  <div className="text-[11px] font-semibold text-etaam-ink-muted">اسم المعلن</div>
+                  <div className="font-bold text-etaam-ink mt-0.5">{vb.advertiserName || "—"}</div>
+                </div>
+                <div className="rounded-xl border border-etaam-border p-3">
+                  <div className="text-[11px] font-semibold text-etaam-ink-muted">الشارة</div>
+                  <div className="font-bold text-etaam-ink mt-0.5">{vb.badge || "—"}</div>
+                </div>
+                <div className="rounded-xl border border-etaam-border p-3">
+                  <div className="text-[11px] font-semibold text-etaam-ink-muted">رقم الواتساب</div>
+                  <div className="font-bold text-etaam-ink mt-0.5" dir="ltr">{vb.whatsapp || "—"}</div>
+                </div>
+                <div className="rounded-xl border border-etaam-border p-3">
+                  <div className="text-[11px] font-semibold text-etaam-ink-muted">رقم الاتصال</div>
+                  <div className="font-bold text-etaam-ink mt-0.5" dir="ltr">{vb.phone || "—"}</div>
+                </div>
+                <div className="sm:col-span-2 rounded-xl border border-etaam-border p-3">
+                  <div className="text-[11px] font-semibold text-etaam-ink-muted">الموقع</div>
+                  <div className="font-bold text-etaam-ink mt-0.5 flex flex-wrap items-center gap-2">
+                    <span>{vb.locationText || "—"}</span>
+                    {hasCoords ? (
+                      <span className="text-xs font-normal text-etaam-ink-muted tabular-nums" dir="ltr">
+                        ({vb.latitude}, {vb.longitude})
+                      </span>
+                    ) : null}
+                    {mapsUrl ? (
+                      <a
+                        href={mapsUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-xs font-semibold text-etaam-primary hover:underline"
+                      >
+                        فتح في الخريطة
+                      </a>
+                    ) : null}
+                  </div>
+                </div>
+                {vb.actionUrl ? (
+                  <div className="sm:col-span-2 rounded-xl border border-etaam-border p-3">
+                    <div className="text-[11px] font-semibold text-etaam-ink-muted">
+                      الرابط الخارجي ({vb.actionLabel || "رابط"})
+                    </div>
+                    <a
+                      href={vb.actionUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      dir="ltr"
+                      className="font-semibold text-etaam-primary hover:underline break-all mt-0.5 block"
+                    >
+                      {vb.actionUrl}
+                    </a>
+                  </div>
+                ) : null}
+                {vb.body ? (
+                  <div className="sm:col-span-2 rounded-xl border border-etaam-border p-3">
+                    <div className="text-[11px] font-semibold text-etaam-ink-muted">النص المختصر</div>
+                    <div className="text-etaam-ink mt-0.5 whitespace-pre-wrap">{vb.body}</div>
+                  </div>
+                ) : null}
+                {vb.details ? (
+                  <div className="sm:col-span-2 rounded-xl border border-etaam-border bg-etaam-soft/40 p-3">
+                    <div className="text-[11px] font-semibold text-etaam-ink-muted">تفاصيل الإعلان / العرض</div>
+                    <div className="text-etaam-ink mt-1 whitespace-pre-wrap leading-relaxed">{vb.details}</div>
+                  </div>
+                ) : null}
+              </div>
+
+              <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-etaam-border">
+                <button
+                  type="button"
+                  disabled={exportingPdfId === vb.id}
+                  onClick={() => handleExportSinglePdf(vb)}
+                  className="etaam-btn-secondary"
+                >
+                  {exportingPdfId === vb.id ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <FileText className="h-4 w-4" />
+                  )}
+                  <span>تصدير PDF للمعلن</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setViewingBanner(null);
+                    openEditModal(vb);
+                  }}
+                  className="etaam-btn-primary"
+                >
+                  <Pencil className="h-4 w-4" />
+                  <span>تعديل البنر</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })() : null}
     </div>
   );
 }
