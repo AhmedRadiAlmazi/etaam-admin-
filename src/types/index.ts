@@ -145,6 +145,14 @@ export interface BannerRecord {
   phone?: string;
   actionUrl?: string;
   actionLabel?: string;
+  startAt?: string | null;
+  endAt?: string | null;
+  impressionsCount?: number;
+  clicksCount?: number;
+  whatsappClicks?: number;
+  phoneClicks?: number;
+  mapClicks?: number;
+  linkClicks?: number;
 }
 
 export interface NotificationRecord {

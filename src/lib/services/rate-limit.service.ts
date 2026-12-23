@@ -8,7 +8,8 @@ export type RateLimitedOperation =
   | "search_requests"
   | "update_listing"
   | "auth_session"
-  | "claim_history";
+  | "claim_history"
+  | "banner_event";
 
 export interface RateLimitRule {
   maxRequests: number;
@@ -52,6 +53,10 @@ export const DEFAULT_RATE_LIMITS: Record<
   claim_history: {
     authenticated: { maxRequests: 5, windowSeconds: 3600, blockDurationSeconds: 1800 },
     anonymous: { maxRequests: 1, windowSeconds: 3600, blockDurationSeconds: 3600 },
+  },
+  banner_event: {
+    authenticated: { maxRequests: 120, windowSeconds: 60, blockDurationSeconds: 300 },
+    anonymous: { maxRequests: 120, windowSeconds: 60, blockDurationSeconds: 300 },
   },
 };
 

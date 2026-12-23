@@ -708,6 +708,14 @@ export async function listBanners(): Promise<BannerRecord[]> {
       phone: String(d.phone ?? ""),
       actionUrl: String(d.actionUrl ?? ""),
       actionLabel: String(d.actionLabel ?? ""),
+      startAt: typeof d.startAt === "string" && d.startAt.trim() ? d.startAt.trim() : null,
+      endAt: typeof d.endAt === "string" && d.endAt.trim() ? d.endAt.trim() : null,
+      impressionsCount: Number.isFinite(Number(d.impressionsCount)) ? Number(d.impressionsCount) : 0,
+      clicksCount: Number.isFinite(Number(d.clicksCount)) ? Number(d.clicksCount) : 0,
+      whatsappClicks: Number.isFinite(Number(d.whatsappClicks)) ? Number(d.whatsappClicks) : 0,
+      phoneClicks: Number.isFinite(Number(d.phoneClicks)) ? Number(d.phoneClicks) : 0,
+      mapClicks: Number.isFinite(Number(d.mapClicks)) ? Number(d.mapClicks) : 0,
+      linkClicks: Number.isFinite(Number(d.linkClicks)) ? Number(d.linkClicks) : 0,
     };
   });
 }

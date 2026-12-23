@@ -95,6 +95,35 @@ function parseAdFields(body: Record<string, unknown>, isPatch: boolean): {
     fields.longitude = lngRes.value;
   }
 
+  const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+  const hasStart = !isPatch || body.startAt !== undefined;
+  const hasEnd = !isPatch || body.endAt !== undefined;
+  let parsedStart: string | null | undefined;
+  let parsedEnd: string | null | undefined;
+
+  if (hasStart) {
+    const raw = typeof body.startAt === "string" ? body.startAt.trim() : "";
+    if (!raw) parsedStart = null;
+    else if (!DATE_RE.test(raw)) {
+      return { fields: {}, error: "تاريخ بداية الحملة غير صالح (YYYY-MM-DD)." };
+    } else parsedStart = raw;
+    fields.startAt = parsedStart;
+  }
+  if (hasEnd) {
+    const raw = typeof body.endAt === "string" ? body.endAt.trim() : "";
+    if (!raw) parsedEnd = null;
+    else if (!DATE_RE.test(raw)) {
+      return { fields: {}, error: "تاريخ نهاية الحملة غير صالح (YYYY-MM-DD)." };
+    } else parsedEnd = raw;
+    fields.endAt = parsedEnd;
+  }
+  if (parsedStart && parsedEnd && parsedEnd < parsedStart) {
+    return {
+      fields: {},
+      error: "تاريخ نهاية الحملة يجب أن يكون بعد تاريخ البداية أو مساوياً له.",
+    };
+  }
+
   return { fields, error: null };
 }
 
@@ -148,6 +177,12 @@ export async function POST(request: Request) {
     imageUrl,
     ...(imagePath && parseR2StorageRef(imagePath) ? { imagePath } : {}),
     ...adParsed.fields,
+    impressionsCount: 0,
+    clicksCount: 0,
+    whatsappClicks: 0,
+    phoneClicks: 0,
+    mapClicks: 0,
+    linkClicks: 0,
     sortOrder,
     isActive: true,
     createdAt: FieldValue.serverTimestamp(),

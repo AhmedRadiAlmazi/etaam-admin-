@@ -75,6 +75,20 @@ function formatShortDate(): string {
   }
 }
 
+function calcCtr(impressions: number, clicks: number): string {
+  if (!impressions || impressions <= 0) return "0.0%";
+  return `${((clicks / impressions) * 100).toFixed(1)}%`;
+}
+
+function formatCampaignPeriod(b: BannerRecord): string {
+  const s = b.startAt?.trim();
+  const e = b.endAt?.trim();
+  if (s && e) return `من ${s} إلى ${e}`;
+  if (s) return `من ${s} (مفتوح)`;
+  if (e) return `حتى ${e}`;
+  return "غير محدد (مفتوح)";
+}
+
 function hasAdDetails(b: BannerRecord): boolean {
   return Boolean(
     b.advertiserName?.trim() ||
@@ -398,10 +412,10 @@ export async function downloadBannersReportPdf(
 
   const total = banners.length;
   const activeCount = banners.filter((b) => b.isActive).length;
-  const inactiveCount = total - activeCount;
   const commercialCount = banners.filter((b) => b.isAd).length;
-  const clickableCount = banners.filter(hasAdDetails).length;
-  const imageCount = banners.filter((b) => Boolean(b.imageUrl)).length;
+  const totalImpressions = banners.reduce((acc, b) => acc + (b.impressionsCount ?? 0), 0);
+  const totalClicks = banners.reduce((acc, b) => acc + (b.clicksCount ?? 0), 0);
+  const avgCtr = calcCtr(totalImpressions, totalClicks);
 
   const rowsHtml = banners
     .map((b, idx) => {
@@ -471,6 +485,11 @@ export async function downloadBannersReportPdf(
           }</td>
           <td class="c-loc">${locLines.length ? locLines.join("<br/>") : `<span class="dash">—</span>`}</td>
           <td class="c-contact">${contactLines.length ? contactLines.join("") : `<span class="dash">—</span>`}</td>
+          <td class="c-stat">
+            <div><span class="lbl">مشاهدة:</span> <strong>${(b.impressionsCount ?? 0).toLocaleString("en-US")}</strong></div>
+            <div><span class="lbl">نقرة:</span> <strong>${(b.clicksCount ?? 0).toLocaleString("en-US")}</strong></div>
+            <div style="color:${BRAND.coralDark};font-weight:700;">CTR: ${calcCtr(b.impressionsCount ?? 0, b.clicksCount ?? 0)}</div>
+          </td>
           <td class="c-order">${escapeHtml(b.sortOrder)}</td>
           <td class="c-status">
             <span class="st ${b.isActive ? "st-on" : "st-off"}">
@@ -520,6 +539,7 @@ export async function downloadBannersReportPdf(
     .c-adv { width: 115px; color: ${BRAND.indigo}; }
     .c-loc { width: 140px; font-size: 9.4px; line-height: 1.45; }
     .c-contact { width: 145px; font-size: 9.4px; line-height: 1.5; }
+    .c-stat { width: 92px; font-size: 9.2px; line-height: 1.45; white-space: nowrap; }
     .c-order { width: 46px; text-align: center; font-weight: 700; color: ${BRAND.indigo}; }
     .c-status { width: 62px; text-align: center; white-space: nowrap; }
     .thumb { width: 82px; height: 36px; object-fit: cover; display: block; border: 1px solid ${BRAND.borderStrong}; border-radius: 3px; }
@@ -566,11 +586,11 @@ export async function downloadBannersReportPdf(
 
     <section class="summary-strip">
       <div class="sum-item"><div class="sum-val">${total}</div><div class="sum-lbl">إجمالي البنرات</div></div>
-      <div class="sum-item is-coral"><div class="sum-val">${activeCount}</div><div class="sum-lbl">مفعّل حالياً</div></div>
-      <div class="sum-item is-muted"><div class="sum-val">${inactiveCount}</div><div class="sum-lbl">مخفي / متوقف</div></div>
-      <div class="sum-item is-coral"><div class="sum-val">${commercialCount}</div><div class="sum-lbl">إعلانات تجارية</div></div>
-      <div class="sum-item"><div class="sum-val">${clickableCount}</div><div class="sum-lbl">تفاصيل معلن</div></div>
-      <div class="sum-item"><div class="sum-val">${imageCount}</div><div class="sum-lbl">بنرات صور</div></div>
+      <div class="sum-item"><div class="sum-val">${activeCount}</div><div class="sum-lbl">مفعّل حالياً</div></div>
+      <div class="sum-item"><div class="sum-val">${commercialCount}</div><div class="sum-lbl">إعلانات تجارية</div></div>
+      <div class="sum-item is-coral"><div class="sum-val">${totalImpressions.toLocaleString("en-US")}</div><div class="sum-lbl">إجمالي المشاهدات</div></div>
+      <div class="sum-item is-coral"><div class="sum-val">${totalClicks.toLocaleString("en-US")}</div><div class="sum-lbl">إجمالي النقرات</div></div>
+      <div class="sum-item"><div class="sum-val">${avgCtr}</div><div class="sum-lbl">معدل التفاعل CTR</div></div>
     </section>
 
     <table class="data">
@@ -582,6 +602,7 @@ export async function downloadBannersReportPdf(
           <th>المعلن</th>
           <th>الموقع</th>
           <th>التواصل والروابط</th>
+          <th>الأداء</th>
           <th>الترتيب</th>
           <th>الحالة</th>
         </tr>
@@ -628,6 +649,14 @@ export async function downloadSingleBannerPdf(banner: BannerRecord): Promise<voi
     banner.latitude !== undefined &&
     banner.longitude !== null &&
     banner.longitude !== undefined;
+  const impressions = banner.impressionsCount ?? 0;
+  const clicks = banner.clicksCount ?? 0;
+  const ctr = calcCtr(impressions, clicks);
+  const waClicks = banner.whatsappClicks ?? 0;
+  const phClicks = banner.phoneClicks ?? 0;
+  const mpClicks = banner.mapClicks ?? 0;
+  const lnClicks = banner.linkClicks ?? 0;
+  const totalActions = waClicks + phClicks + mpClicks + lnClicks;
 
   const html = `<!DOCTYPE html>
 <html lang="ar" dir="rtl">
@@ -692,8 +721,27 @@ export async function downloadSingleBannerPdf(banner: BannerRecord): Promise<voi
       <div class="ms-item"><div class="ms-k">حالة النشر</div><div class="ms-v ${banner.isActive ? "coral" : ""}">${banner.isActive ? "مفعّل في التطبيق" : "مخفي / متوقف"}</div></div>
       <div class="ms-item"><div class="ms-k">التصنيف</div><div class="ms-v">${banner.isAd ? "إعلان (شارة إعلان)" : "بنر / تنبيه"}</div></div>
       <div class="ms-item"><div class="ms-k">نوع العرض</div><div class="ms-v">${banner.imageUrl ? "صورة" : `نصي — ${escapeHtml(THEME_LABELS[banner.colorTheme])}`}</div></div>
-      <div class="ms-item"><div class="ms-k">ترتيب الظهور</div><div class="ms-v">#${escapeHtml(banner.sortOrder)}</div></div>
+      <div class="ms-item"><div class="ms-k">فترة الحملة</div><div class="ms-v">${escapeHtml(formatCampaignPeriod(banner))}</div></div>
     </div>
+
+    <h3 class="sec-title">ملخص أداء الحملة الإعلانية</h3>
+    <div class="meta-strip">
+      <div class="ms-item"><div class="ms-k">المشاهدات (Impressions)</div><div class="ms-v">${impressions.toLocaleString("en-US")}</div></div>
+      <div class="ms-item"><div class="ms-k">النقرات (Clicks)</div><div class="ms-v coral">${clicks.toLocaleString("en-US")}</div></div>
+      <div class="ms-item"><div class="ms-k">نسبة التفاعل (CTR)</div><div class="ms-v coral">${ctr}</div></div>
+      <div class="ms-item"><div class="ms-k">إجمالي نقرات التواصل</div><div class="ms-v">${totalActions.toLocaleString("en-US")}</div></div>
+    </div>
+    <table class="kv">
+      <tr>
+        <th>تفصيل التفاعل مع الأزرار</th>
+        <td>
+          واتساب: <strong>${waClicks.toLocaleString("en-US")}</strong> &nbsp;·&nbsp;
+          اتصال: <strong>${phClicks.toLocaleString("en-US")}</strong> &nbsp;·&nbsp;
+          الخريطة: <strong>${mpClicks.toLocaleString("en-US")}</strong> &nbsp;·&nbsp;
+          الرابط الخارجي: <strong>${lnClicks.toLocaleString("en-US")}</strong>
+        </td>
+      </tr>
+    </table>
 
     <div class="artwork-frame">
       ${
