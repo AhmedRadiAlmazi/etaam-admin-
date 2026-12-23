@@ -1,13 +1,36 @@
 import type { BannerRecord } from "@/types";
 
 const THEME_LABELS: Record<BannerRecord["colorTheme"], string> = {
-  emerald: "أخضر إطعام",
+  emerald: "النمط الأساسي",
   cyan: "أزرق التبريد",
-  amber: "عنبر الضيافة",
+  amber: "العنبر الدافئ",
 };
 
-const THEME_HEX: Record<BannerRecord["colorTheme"], [string, string]> = {
-  emerald: ["#156343", "#0B3B28"],
+// Official Et'aam 3.0 Brand Tokens ("Sunset Coral & Midnight Indigo" — Warm Porcelain)
+const BRAND = {
+  indigo: "#1E1B4B",
+  indigoDeep: "#161533",
+  indigoAccent: "#4F46E5",
+  coral: "#F97316",
+  coralDark: "#EA580C",
+  coralSoft: "#FFF1EB",
+  amber: "#D97706",
+  amberSoft: "#FFFBEB",
+  cooling: "#0284C7",
+  coolingSoft: "#ECFAFF",
+  paper: "#FFFFFF",
+  canvas: "#F8F7F5",
+  soft: "#F1EFEA",
+  rowAlt: "#FAF9F7",
+  border: "#E7E3DC",
+  borderStrong: "#D6D0C6",
+  ink: "#111322",
+  inkMuted: "#646880",
+};
+
+// Keeps banner color preview faithful to the actual mobile banner widget gradients
+const BANNER_PREVIEW_HEX: Record<BannerRecord["colorTheme"], [string, string]> = {
+  emerald: ["#156343", "#0E462F"],
   cyan: ["#0E7490", "#164E63"],
   amber: ["#B86B1A", "#7C2D12"],
 };
@@ -39,7 +62,7 @@ function buildReferenceCode(prefix: string): string {
 function formatArabicDateTime(): string {
   try {
     return new Intl.DateTimeFormat("ar-YE", {
-      dateStyle: "full",
+      dateStyle: "long",
       timeStyle: "short",
     }).format(new Date());
   } catch {
@@ -74,32 +97,41 @@ function getLogoUrl(): string {
   return `${window.location.origin}/etaam-logo.svg`;
 }
 
-function basePrintStyles(orientation: "landscape" | "portrait", refCode: string): string {
+function baseDocumentStyles(
+  orientation: "landscape" | "portrait",
+  refCode: string
+): string {
   const shortDate = escapeHtml(formatShortDate());
   return `
-    @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&display=swap');
+    @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&display=swap');
 
     @page {
       size: A4 ${orientation};
-      margin: 12mm 11mm 16mm 11mm;
+      margin: 12mm 12mm 16mm 12mm;
       @bottom-right {
-        content: "منصة إطعام (Et'aam) — تقرير رسمي • ${shortDate}";
-        font-family: "Cairo", "Segoe UI", Tahoma, Arial, sans-serif;
-        font-size: 8.5pt;
-        color: #64748b;
-      }
-      @bottom-center {
-        content: "رقم المرجع: ${escapeHtml(refCode)}";
+        content: "منصة إطعام (Et'aam)  |  ${shortDate}";
         font-family: "Cairo", "Segoe UI", Tahoma, Arial, sans-serif;
         font-size: 8pt;
-        color: #94a3b8;
+        color: ${BRAND.inkMuted};
+        border-top: 0.75pt solid ${BRAND.border};
+        padding-top: 4pt;
+      }
+      @bottom-center {
+        content: "المرجع: ${escapeHtml(refCode)}";
+        font-family: "Cairo", "Segoe UI", Tahoma, Arial, sans-serif;
+        font-size: 8pt;
+        color: ${BRAND.inkMuted};
+        border-top: 0.75pt solid ${BRAND.border};
+        padding-top: 4pt;
       }
       @bottom-left {
         content: "صفحة " counter(page) " من " counter(pages);
         font-family: "Cairo", "Segoe UI", Tahoma, Arial, sans-serif;
-        font-size: 8.5pt;
+        font-size: 8pt;
         font-weight: 700;
-        color: #156343;
+        color: ${BRAND.indigo};
+        border-top: 0.75pt solid ${BRAND.border};
+        padding-top: 4pt;
       }
     }
 
@@ -114,30 +146,36 @@ function basePrintStyles(orientation: "landscape" | "portrait", refCode: string)
       padding: 0;
       direction: rtl;
       font-family: "Cairo", "Segoe UI", Tahoma, Arial, sans-serif;
-      background: #f1f5f3;
-      color: #0f172a;
+      background: ${BRAND.canvas};
+      color: ${BRAND.ink};
+      font-size: 11px;
+      line-height: 1.5;
     }
 
+    /* Preview bar (never printed) */
     .toolbar {
       position: sticky;
       top: 0;
       z-index: 50;
-      background: #0b3b28;
+      background: ${BRAND.indigo};
       color: #ffffff;
-      padding: 10px 20px;
+      padding: 10px 24px;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 12px;
-      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.18);
-      border-bottom: 2px solid #d4a017;
+      border-bottom: 3px solid ${BRAND.coral};
     }
-    .toolbar-info {
+    .toolbar-title {
       font-size: 13px;
       font-weight: 700;
-      display: flex;
-      align-items: center;
-      gap: 8px;
+      letter-spacing: -0.1px;
+    }
+    .toolbar-sub {
+      font-size: 11px;
+      color: #cbd5e1;
+      font-weight: 500;
+      margin-inline-start: 10px;
     }
     .toolbar-actions {
       display: flex;
@@ -146,180 +184,174 @@ function basePrintStyles(orientation: "landscape" | "portrait", refCode: string)
     }
     .btn {
       font-family: inherit;
-      font-size: 12.5px;
+      font-size: 12px;
       font-weight: 700;
       padding: 7px 16px;
-      border-radius: 10px;
-      border: none;
+      border-radius: 6px;
+      border: 1px solid transparent;
       cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      transition: transform 0.15s ease, opacity 0.15s ease;
     }
-    .btn:hover { opacity: 0.92; }
-    .btn:active { transform: scale(0.98); }
-    .btn-gold {
-      background: linear-gradient(135deg, #e5b94c 0%, #c89116 100%);
-      color: #0b2419;
-    }
-    .btn-ghost {
-      background: rgba(255, 255, 255, 0.14);
+    .btn-primary {
+      background: ${BRAND.coral};
       color: #ffffff;
-      border: 1px solid rgba(255, 255, 255, 0.28);
+    }
+    .btn-primary:hover { background: ${BRAND.coralDark}; }
+    .btn-outline {
+      background: transparent;
+      color: #ffffff;
+      border-color: rgba(255, 255, 255, 0.35);
     }
 
-    .page-sheet {
-      background: #ffffff;
-      margin: 18px auto;
-      padding: 20px 24px 24px;
-      max-width: ${orientation === "landscape" ? "1120px" : "820px"};
-      border-radius: 16px;
-      box-shadow: 0 12px 38px rgba(11, 59, 40, 0.12);
-      border: 1px solid #d8e5de;
-      position: relative;
-      overflow: hidden;
+    /* Paper container */
+    .sheet {
+      background: ${BRAND.paper};
+      margin: 22px auto;
+      padding: 28px 32px 26px;
+      max-width: ${orientation === "landscape" ? "1120px" : "800px"};
+      border: 1px solid ${BRAND.border};
+      box-shadow: 0 2px 12px rgba(30, 27, 75, 0.06);
     }
 
-    /* Luxury Header */
-    .report-header {
-      background: linear-gradient(135deg, #093020 0%, #156343 58%, #0e462f 100%);
-      color: #ffffff;
-      border-radius: 16px;
-      padding: 20px 24px;
+    /* Official white letterhead */
+    .letterhead {
       display: flex;
-      align-items: center;
+      align-items: flex-end;
       justify-content: space-between;
-      gap: 18px;
-      position: relative;
-      overflow: hidden;
-      border-bottom: 4px solid #d4a017;
+      gap: 24px;
+      padding-bottom: 16px;
     }
-    .report-header::before {
-      content: "";
-      position: absolute;
-      inset-inline-start: -40px;
-      top: -40px;
-      width: 180px;
-      height: 180px;
-      border-radius: 999px;
-      background: radial-gradient(circle, rgba(212, 160, 23, 0.22) 0%, transparent 70%);
-      pointer-events: none;
-    }
-    .brand-block {
+    .lh-brand {
       display: flex;
       align-items: center;
       gap: 14px;
-      position: relative;
-      z-index: 1;
     }
-    .logo-wrap {
-      width: 60px;
-      height: 60px;
-      border-radius: 14px;
-      background: #ffffff;
-      padding: 6px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.2);
-      border: 2px solid #e5b94c;
+    .lh-logo {
+      width: 54px;
+      height: 54px;
+      object-fit: contain;
       flex-shrink: 0;
     }
-    .logo-wrap img {
-      width: 100%;
-      height: 100%;
-      object-fit: contain;
-    }
-    .brand-title {
-      font-size: 20px;
-      font-weight: 900;
+    .lh-org {
+      font-size: 19px;
+      font-weight: 800;
+      color: ${BRAND.indigo};
       margin: 0;
-      letter-spacing: -0.2px;
-      line-height: 1.25;
+      line-height: 1.2;
     }
-    .brand-subtitle {
-      font-size: 11.5px;
-      color: #d6ede2;
-      margin: 2px 0 0;
-      font-weight: 500;
+    .lh-org span {
+      font-weight: 600;
+      font-size: 13px;
+      color: ${BRAND.coralDark};
+      margin-inline-start: 6px;
     }
-    .doc-badge {
-      display: inline-block;
-      margin-top: 6px;
-      padding: 2px 10px;
-      border-radius: 999px;
-      background: rgba(212, 160, 23, 0.2);
-      border: 1px solid rgba(229, 185, 76, 0.55);
-      color: #fbe5a2;
-      font-size: 10.5px;
-      font-weight: 800;
-    }
-
-    .meta-block {
-      text-align: left;
-      position: relative;
-      z-index: 1;
+    .lh-tagline {
       font-size: 11px;
-      color: #e6f4ee;
-      line-height: 1.75;
-      background: rgba(0, 0, 0, 0.16);
-      padding: 10px 14px;
-      border-radius: 12px;
-      border: 1px solid rgba(255, 255, 255, 0.16);
-      min-width: 215px;
-    }
-    .meta-block strong {
-      color: #fbe5a2;
-      font-weight: 800;
+      color: ${BRAND.inkMuted};
+      margin: 2px 0 0;
     }
 
-    .gold-rule {
-      height: 2px;
-      background: linear-gradient(90deg, transparent 0%, #d4a017 20%, #f3d27a 50%, #d4a017 80%, transparent 100%);
-      margin: 16px 0;
+    .lh-meta {
+      border-collapse: collapse;
+      font-size: 10.5px;
+      min-width: 220px;
+    }
+    .lh-meta td {
+      padding: 2px 0;
+      vertical-align: top;
+    }
+    .lh-meta td.k {
+      color: ${BRAND.inkMuted};
+      padding-inline-end: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .lh-meta td.v {
+      color: ${BRAND.ink};
+      font-weight: 700;
+      text-align: left;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
     }
 
-    /* Footer signature block */
-    .report-footer {
-      margin-top: 20px;
-      padding-top: 12px;
-      border-top: 2px solid #d4a017;
+    /* Signature two-tone rule (Midnight Indigo + Sunset Coral accent) */
+    .brand-rule {
       display: flex;
-      align-items: center;
+      height: 3px;
+      width: 100%;
+      margin-bottom: 18px;
+      background: ${BRAND.indigo};
+    }
+    .brand-rule .accent {
+      width: 110px;
+      background: ${BRAND.coral};
+    }
+
+    /* Document title block */
+    .doc-heading {
+      display: flex;
+      align-items: baseline;
       justify-content: space-between;
       gap: 16px;
+      margin-bottom: 14px;
+    }
+    .doc-title {
+      font-size: 17px;
+      font-weight: 800;
+      color: ${BRAND.indigo};
+      margin: 0;
+    }
+    .doc-scope {
       font-size: 10.5px;
-      color: #475569;
+      color: ${BRAND.inkMuted};
+      font-weight: 500;
+    }
+
+    /* Document footer / signature line */
+    .doc-footer {
+      margin-top: 24px;
+      padding-top: 12px;
+      border-top: 1px solid ${BRAND.border};
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 24px;
       page-break-inside: avoid;
+      position: relative;
     }
-    .footer-brand {
-      font-weight: 800;
-      color: #156343;
-      font-size: 11.5px;
+    .doc-footer::before {
+      content: "";
+      position: absolute;
+      top: -1px;
+      right: 0;
+      width: 84px;
+      height: 2px;
+      background: ${BRAND.coral};
     }
-    .footer-note {
-      color: #64748b;
-      margin-top: 2px;
+    .ft-info {
+      font-size: 9.8px;
+      color: ${BRAND.inkMuted};
+      line-height: 1.65;
     }
-    .stamp-box {
-      border: 1.5px dashed #156343;
-      background: #f0f9f4;
-      color: #0e462f;
-      border-radius: 12px;
-      padding: 8px 16px;
+    .ft-info strong {
+      color: ${BRAND.indigo};
+      font-weight: 700;
+    }
+    .ft-sign {
       text-align: center;
-      min-width: 175px;
+      min-width: 170px;
+      font-size: 10px;
+      color: ${BRAND.inkMuted};
     }
-    .stamp-box .stamp-title {
+    .ft-sign-line {
+      border-bottom: 1px solid ${BRAND.indigo};
+      height: 22px;
+      margin-bottom: 5px;
+    }
+    .ft-sign strong {
+      color: ${BRAND.indigo};
+      font-weight: 700;
+      display: block;
       font-size: 10.5px;
-      font-weight: 800;
-      color: #156343;
-    }
-    .stamp-box .stamp-sub {
-      font-size: 9.5px;
-      color: #475569;
-      margin-top: 2px;
     }
 
     @media print {
@@ -329,13 +361,12 @@ function basePrintStyles(orientation: "landscape" | "portrait", refCode: string)
       .toolbar {
         display: none !important;
       }
-      .page-sheet {
+      .sheet {
         margin: 0 !important;
         padding: 0 !important;
         max-width: 100% !important;
-        box-shadow: none !important;
         border: none !important;
-        border-radius: 0 !important;
+        box-shadow: none !important;
       }
     }
   `;
@@ -361,76 +392,93 @@ export function openBannersReportPdf(
 
   const rowsHtml = banners
     .map((b, idx) => {
-      const [c1, c2] = THEME_HEX[b.colorTheme];
+      const [c1, c2] = BANNER_PREVIEW_HEX[b.colorTheme];
       const preview = b.imageUrl
         ? `<img src="${escapeHtml(b.imageUrl)}" alt="" class="thumb" />`
-        : `<div class="thumb-text" style="background:linear-gradient(135deg,${c1},${c2});">${escapeHtml(
+        : `<div class="thumb-txt" style="background:linear-gradient(135deg,${c1},${c2});">${escapeHtml(
             b.badge || "بنر نصي"
           )}</div>`;
 
-      const displayTitle = b.title.trim() || b.advertiserName?.trim() || "بنر صورة فقط";
-      const subText = b.body.trim() || b.details?.trim().slice(0, 90) || "";
+      const displayTitle =
+        b.title.trim() || b.advertiserName?.trim() || "بنر صورة";
+      const subText =
+        b.body.trim() || b.details?.trim().slice(0, 95) || "";
       const safeLink = safeHref(b.actionUrl);
 
-      const contactParts: string[] = [];
-      if (b.whatsapp?.trim()) {
-        contactParts.push(`<div class="ltr-chip">واتساب: ${escapeHtml(b.whatsapp)}</div>`);
-      }
-      if (b.phone?.trim()) {
-        contactParts.push(`<div class="ltr-chip">هاتف: ${escapeHtml(b.phone)}</div>`);
-      }
-      if (safeLink) {
-        contactParts.push(
-          `<a class="link-chip" href="${escapeHtml(safeLink)}" target="_blank" rel="noopener">${escapeHtml(
-            b.actionLabel?.trim() || "رابط خارجي"
-          )}</a>`
-        );
-      }
+      const typeLabel = b.imageUrl
+        ? "صورة"
+        : `نصي — ${THEME_LABELS[b.colorTheme]}`;
 
-      const locParts: string[] = [];
-      if (b.locationText?.trim()) locParts.push(escapeHtml(b.locationText.trim()));
-      if (b.latitude !== null && b.latitude !== undefined && b.longitude !== null && b.longitude !== undefined) {
+      const locLines: string[] = [];
+      if (b.locationText?.trim()) locLines.push(escapeHtml(b.locationText.trim()));
+      if (
+        b.latitude !== null &&
+        b.latitude !== undefined &&
+        b.longitude !== null &&
+        b.longitude !== undefined
+      ) {
         const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${b.latitude},${b.longitude}`;
-        locParts.push(
-          `<a class="map-chip" href="${escapeHtml(mapsUrl)}" target="_blank" rel="noopener">${b.latitude.toFixed(
+        locLines.push(
+          `<a class="doc-link" href="${escapeHtml(mapsUrl)}" target="_blank" rel="noopener">${b.latitude.toFixed(
             4
           )}, ${b.longitude.toFixed(4)}</a>`
         );
       }
 
+      const contactLines: string[] = [];
+      if (b.whatsapp?.trim()) {
+        contactLines.push(
+          `<div><span class="lbl">واتساب:</span> <span class="ltr">${escapeHtml(
+            b.whatsapp.trim()
+          )}</span></div>`
+        );
+      }
+      if (b.phone?.trim()) {
+        contactLines.push(
+          `<div><span class="lbl">هاتف:</span> <span class="ltr">${escapeHtml(
+            b.phone.trim()
+          )}</span></div>`
+        );
+      }
+      if (safeLink) {
+        contactLines.push(
+          `<div><a class="doc-link" href="${escapeHtml(
+            safeLink
+          )}" target="_blank" rel="noopener">${escapeHtml(
+            b.actionLabel?.trim() || "رابط خارجي"
+          )}</a></div>`
+        );
+      }
+
       return `
         <tr>
-          <td class="col-idx">${idx + 1}</td>
-          <td class="col-preview">${preview}</td>
-          <td class="col-title">
-            <div class="row-title">${escapeHtml(displayTitle)}</div>
-            ${subText ? `<div class="row-sub">${escapeHtml(subText)}</div>` : ""}
-            <div class="pill-row">
-              <span class="pill ${b.imageUrl ? "pill-img" : "pill-txt"}">${
-        b.imageUrl ? "صورة" : `نصي • ${escapeHtml(THEME_LABELS[b.colorTheme])}`
-      }</span>
-              ${b.isAd ? `<span class="pill pill-ad">إعلان تجاري</span>` : ""}
-              ${b.badge?.trim() ? `<span class="pill pill-badge">${escapeHtml(b.badge)}</span>` : ""}
-            </div>
+          <td class="c-idx">${idx + 1}</td>
+          <td class="c-prev">${preview}</td>
+          <td class="c-title">
+            <div class="t-main">${escapeHtml(displayTitle)}${
+        b.isAd ? `<span class="tag-ad">إعلان</span>` : ""
+      }</div>
+            ${subText ? `<div class="t-sub">${escapeHtml(subText)}</div>` : ""}
+            <div class="t-meta">${escapeHtml(typeLabel)}${
+        b.badge?.trim() ? ` &nbsp;·&nbsp; شارة: ${escapeHtml(b.badge.trim())}` : ""
+      }</div>
           </td>
-          <td class="col-adv">
-            ${
-              b.advertiserName?.trim()
-                ? `<div class="adv-name">${escapeHtml(b.advertiserName.trim())}</div>`
-                : `<span class="muted">—</span>`
-            }
-          </td>
-          <td class="col-loc">
-            ${locParts.length ? locParts.join("") : `<span class="muted">—</span>`}
-          </td>
-          <td class="col-contact">
-            ${contactParts.length ? contactParts.join("") : `<span class="muted">—</span>`}
-          </td>
-          <td class="col-order">#${escapeHtml(b.sortOrder)}</td>
-          <td class="col-status">
-            <span class="status-pill ${b.isActive ? "is-on" : "is-off"}">${
-        b.isActive ? "مفعّل" : "مخفي"
-      }</span>
+          <td class="c-adv">${
+            b.advertiserName?.trim()
+              ? `<strong>${escapeHtml(b.advertiserName.trim())}</strong>`
+              : `<span class="dash">—</span>`
+          }</td>
+          <td class="c-loc">${
+            locLines.length ? locLines.join("<br/>") : `<span class="dash">—</span>`
+          }</td>
+          <td class="c-contact">${
+            contactLines.length ? contactLines.join("") : `<span class="dash">—</span>`
+          }</td>
+          <td class="c-order">${escapeHtml(b.sortOrder)}</td>
+          <td class="c-status">
+            <span class="st ${b.isActive ? "st-on" : "st-off"}">
+              <span class="dot"></span>${b.isActive ? "مفعّل" : "مخفي"}
+            </span>
           </td>
         </tr>
       `;
@@ -441,252 +489,259 @@ export function openBannersReportPdf(
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8" />
-  <title>تقرير البنرات والإعلانات — منصة إطعام (${escapeHtml(refCode)})</title>
+  <title>كشف البنرات والإعلانات — إطعام (${escapeHtml(refCode)})</title>
   <style>
-    ${basePrintStyles("landscape", refCode)}
+    ${baseDocumentStyles("landscape", refCode)}
 
-    .kpi-grid {
+    /* Clean editorial summary bar (no heavy boxes) */
+    .summary-strip {
       display: grid;
       grid-template-columns: repeat(6, 1fr);
-      gap: 10px;
+      border: 1px solid ${BRAND.border};
+      background: ${BRAND.canvas};
       margin-bottom: 16px;
-    }
-    .kpi-card {
-      background: linear-gradient(180deg, #ffffff 0%, #f6fbf8 100%);
-      border: 1px solid #d4e6dc;
-      border-top: 3px solid #156343;
-      border-radius: 12px;
-      padding: 10px 12px;
-      text-align: center;
       page-break-inside: avoid;
     }
-    .kpi-card.gold { border-top-color: #d4a017; }
-    .kpi-card.slate { border-top-color: #64748b; }
-    .kpi-val {
-      font-size: 20px;
-      font-weight: 900;
-      color: #0b3b28;
+    .sum-item {
+      padding: 10px 12px;
+      text-align: center;
+      border-inline-start: 1px solid ${BRAND.border};
+    }
+    .sum-item:first-child {
+      border-inline-start: none;
+    }
+    .sum-val {
+      font-size: 18px;
+      font-weight: 800;
+      color: ${BRAND.indigo};
       line-height: 1.2;
       font-variant-numeric: tabular-nums;
     }
-    .kpi-card.gold .kpi-val { color: #9a6b08; }
-    .kpi-card.slate .kpi-val { color: #475569; }
-    .kpi-label {
-      font-size: 10px;
-      font-weight: 700;
-      color: #475569;
+    .sum-item.is-coral .sum-val {
+      color: ${BRAND.coralDark};
+    }
+    .sum-item.is-muted .sum-val {
+      color: ${BRAND.inkMuted};
+    }
+    .sum-lbl {
+      font-size: 9.8px;
+      font-weight: 600;
+      color: ${BRAND.inkMuted};
       margin-top: 2px;
     }
 
-    .filter-note {
-      background: #f8faf9;
-      border: 1px solid #dce8e1;
-      border-right: 4px solid #d4a017;
-      border-radius: 10px;
-      padding: 7px 12px;
-      font-size: 10.5px;
-      color: #334155;
-      margin-bottom: 12px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-    }
-
-    table {
+    /* Data table */
+    table.data {
       width: 100%;
-      border-collapse: separate;
-      border-spacing: 0;
-      border: 1px solid #cfe0d6;
-      border-radius: 12px;
-      overflow: hidden;
-      font-size: 10.5px;
+      border-collapse: collapse;
+      border: 1px solid ${BRAND.borderStrong};
+      font-size: 10.2px;
     }
-    thead {
+    table.data thead {
       display: table-header-group;
     }
-    thead th {
-      background: #0e462f;
+    table.data thead th {
+      background: ${BRAND.indigo};
       color: #ffffff;
-      font-weight: 800;
-      font-size: 10.5px;
-      padding: 10px 8px;
+      font-weight: 700;
+      font-size: 10.2px;
+      padding: 9px 8px;
       text-align: right;
-      border-bottom: 2px solid #d4a017;
+      border-bottom: 2.5px solid ${BRAND.coral};
       white-space: nowrap;
     }
-    tbody tr {
+    table.data tbody tr {
       page-break-inside: avoid;
     }
-    tbody tr:nth-child(even) td {
-      background: #f8fbf9;
+    table.data tbody tr:nth-child(even) td {
+      background: ${BRAND.rowAlt};
     }
-    tbody td {
-      padding: 9px 8px;
-      border-bottom: 1px solid #e2ece6;
-      vertical-align: middle;
+    table.data tbody td {
+      padding: 8px 8px;
+      border-bottom: 1px solid ${BRAND.border};
+      vertical-align: top;
     }
-    tbody tr:last-child td {
+    table.data tbody tr:last-child td {
       border-bottom: none;
     }
 
-    .col-idx { width: 30px; text-align: center; font-weight: 800; color: #64748b; }
-    .col-preview { width: 98px; }
-    .col-order { width: 52px; text-align: center; font-weight: 800; color: #0e462f; font-variant-numeric: tabular-nums; }
-    .col-status { width: 68px; text-align: center; }
-    .col-adv { width: 120px; }
-    .col-loc { width: 145px; font-size: 9.8px; color: #334155; }
-    .col-contact { width: 140px; font-size: 9.5px; }
+    .c-idx { width: 28px; text-align: center; color: ${BRAND.inkMuted}; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .c-prev { width: 92px; }
+    .c-adv { width: 118px; color: ${BRAND.indigo}; font-size: 10.3px; }
+    .c-loc { width: 145px; color: ${BRAND.ink}; font-size: 9.6px; line-height: 1.45; }
+    .c-contact { width: 148px; font-size: 9.5px; line-height: 1.55; }
+    .c-order { width: 48px; text-align: center; font-weight: 700; color: ${BRAND.indigo}; font-variant-numeric: tabular-nums; }
+    .c-status { width: 64px; text-align: center; white-space: nowrap; }
 
     .thumb {
-      width: 88px;
-      height: 38px;
-      border-radius: 7px;
+      width: 82px;
+      height: 36px;
       object-fit: cover;
       display: block;
-      border: 1px solid #cbd5e1;
+      border: 1px solid ${BRAND.borderStrong};
+      border-radius: 3px;
     }
-    .thumb-text {
-      width: 88px;
-      height: 38px;
-      border-radius: 7px;
+    .thumb-txt {
+      width: 82px;
+      height: 36px;
+      border-radius: 3px;
       color: #ffffff;
-      font-size: 9.5px;
-      font-weight: 800;
+      font-size: 9px;
+      font-weight: 700;
       display: flex;
       align-items: center;
       justify-content: center;
       text-align: center;
-      padding: 2px 5px;
+      padding: 2px 4px;
     }
 
-    .row-title { font-weight: 800; font-size: 11px; color: #0f172a; }
-    .row-sub {
-      font-size: 9.6px;
-      color: #475569;
+    .t-main {
+      font-weight: 800;
+      font-size: 10.8px;
+      color: ${BRAND.ink};
+      line-height: 1.35;
+    }
+    .t-sub {
+      font-size: 9.5px;
+      color: ${BRAND.inkMuted};
       margin-top: 2px;
-      line-height: 1.45;
+      line-height: 1.4;
       max-width: 260px;
     }
-    .pill-row { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
-    .pill {
+    .t-meta {
+      font-size: 8.8px;
+      color: ${BRAND.inkMuted};
+      margin-top: 3px;
+    }
+    .tag-ad {
       display: inline-block;
-      padding: 1px 6px;
-      border-radius: 999px;
+      margin-inline-start: 6px;
+      padding: 0 6px;
       font-size: 8.8px;
       font-weight: 700;
+      color: ${BRAND.coralDark};
+      background: ${BRAND.coralSoft};
+      border: 1px solid ${BRAND.coral};
+      border-radius: 2px;
+      vertical-align: middle;
     }
-    .pill-img { background: #e0f2fe; color: #075985; }
-    .pill-txt { background: #e7f6ee; color: #0e462f; }
-    .pill-ad { background: #fef3c7; color: #92400e; border: 1px solid #f59e0b66; }
-    .pill-badge { background: #f1f5f9; color: #334155; }
-
-    .adv-name { font-weight: 800; color: #0b3b28; font-size: 10.5px; }
-    .ltr-chip { direction: ltr; text-align: right; unicode-bidi: embed; color: #1e293b; margin-bottom: 2px; font-weight: 600; }
-    .link-chip, .map-chip {
-      display: inline-block;
-      margin-top: 2px;
-      color: #156343;
+    .lbl {
+      color: ${BRAND.inkMuted};
+      font-weight: 600;
+    }
+    .ltr {
+      direction: ltr;
+      unicode-bidi: embed;
+      font-weight: 600;
+      color: ${BRAND.ink};
+    }
+    .doc-link {
+      color: ${BRAND.indigoAccent};
       text-decoration: none;
+      font-weight: 600;
+      border-bottom: 1px solid ${BRAND.borderStrong};
+    }
+    .dash { color: #b0b5c3; }
+
+    .st {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 9.6px;
       font-weight: 700;
-      font-size: 9.3px;
-      border-bottom: 1px dotted #156343;
     }
-    .muted { color: #94a3b8; }
-
-    .status-pill {
-      display: inline-block;
-      padding: 2px 9px;
+    .st .dot {
+      width: 6px;
+      height: 6px;
       border-radius: 999px;
-      font-size: 9.5px;
-      font-weight: 800;
+      display: inline-block;
     }
-    .status-pill.is-on { background: #dcfce7; color: #166534; }
-    .status-pill.is-off { background: #f1f5f9; color: #475569; }
+    .st-on { color: ${BRAND.indigo}; }
+    .st-on .dot { background: ${BRAND.coral}; }
+    .st-off { color: ${BRAND.inkMuted}; }
+    .st-off .dot { background: #cbd5e1; }
 
-    .empty-box {
+    .empty-row {
       text-align: center;
-      padding: 36px 20px;
-      color: #64748b;
-      font-size: 13px;
-      border: 1px dashed #cbd5e1;
-      border-radius: 12px;
+      padding: 32px 16px;
+      border: 1px solid ${BRAND.border};
+      color: ${BRAND.inkMuted};
+      font-size: 12px;
     }
   </style>
 </head>
 <body>
   <div class="toolbar">
-    <div class="toolbar-info">
-      <span>معاينة التقرير الرسمي — البنرات والإعلانات (${total})</span>
+    <div>
+      <span class="toolbar-title">معاينة التقرير الرسمي — البنرات والإعلانات</span>
+      <span class="toolbar-sub">${total} سجل</span>
     </div>
     <div class="toolbar-actions">
-      <button class="btn btn-gold" onclick="window.print()">طباعة / حفظ كـ PDF</button>
-      <button class="btn btn-ghost" onclick="window.close()">إغلاق</button>
+      <button class="btn btn-primary" onclick="window.print()">طباعة / حفظ كـ PDF</button>
+      <button class="btn btn-outline" onclick="window.close()">إغلاق</button>
     </div>
   </div>
 
-  <div class="page-sheet">
-    <header class="report-header">
-      <div class="brand-block">
-        <div class="logo-wrap">
-          <img src="${logoUrl}" alt="شعار إطعام" onerror="this.style.display='none'" />
-        </div>
+  <div class="sheet">
+    <header class="letterhead">
+      <div class="lh-brand">
+        <img src="${logoUrl}" alt="شعار إطعام" class="lh-logo" onerror="this.style.display='none'" />
         <div>
-          <h1 class="brand-title">منصة إطعام — تقرير البنرات والإعلانات</h1>
-          <p class="brand-subtitle">كشف تفصيلي شامل للبنرات الترحيبية والإعلانات التجارية داخل التطبيق</p>
-          <span class="doc-badge">نسخة رسمية معتمدة • لوحة الإدارة</span>
+          <h1 class="lh-org">منصة إطعام <span>Et'aam</span></h1>
+          <p class="lh-tagline">منصة حفظ النعمة والتكافل المجتمعي الذكي — إدارة المحتوى والإعلانات</p>
         </div>
       </div>
-      <div class="meta-block">
-        <div>رقم المرجع: <strong>${escapeHtml(refCode)}</strong></div>
-        <div>تاريخ الإصدار: <strong>${dateStr}</strong></div>
-        <div>إجمالي السجلات: <strong>${total} بنر</strong></div>
-      </div>
+      <table class="lh-meta">
+        <tr><td class="k">نوع الوثيقة</td><td class="v">كشف رسمي</td></tr>
+        <tr><td class="k">رقم المرجع</td><td class="v">${escapeHtml(refCode)}</td></tr>
+        <tr><td class="k">تاريخ الإصدار</td><td class="v">${dateStr}</td></tr>
+      </table>
     </header>
 
-    <div class="gold-rule"></div>
+    <div class="brand-rule"><span class="accent"></span></div>
 
-    <section class="kpi-grid">
-      <div class="kpi-card">
-        <div class="kpi-val">${total}</div>
-        <div class="kpi-label">إجمالي البنرات</div>
+    <div class="doc-heading">
+      <h2 class="doc-title">كشف البنرات والإعلانات في التطبيق</h2>
+      <div class="doc-scope">${escapeHtml(filterSummary || "جميع السجلات")}</div>
+    </div>
+
+    <section class="summary-strip">
+      <div class="sum-item">
+        <div class="sum-val">${total}</div>
+        <div class="sum-lbl">إجمالي البنرات</div>
       </div>
-      <div class="kpi-card">
-        <div class="kpi-val">${activeCount}</div>
-        <div class="kpi-label">مفعّل حالياً</div>
+      <div class="sum-item is-coral">
+        <div class="sum-val">${activeCount}</div>
+        <div class="sum-lbl">مفعّل حالياً</div>
       </div>
-      <div class="kpi-card slate">
-        <div class="kpi-val">${inactiveCount}</div>
-        <div class="kpi-label">مخفي / متوقف</div>
+      <div class="sum-item is-muted">
+        <div class="sum-val">${inactiveCount}</div>
+        <div class="sum-lbl">مخفي / متوقف</div>
       </div>
-      <div class="kpi-card gold">
-        <div class="kpi-val">${commercialCount}</div>
-        <div class="kpi-label">إعلانات تجارية</div>
+      <div class="sum-item is-coral">
+        <div class="sum-val">${commercialCount}</div>
+        <div class="sum-lbl">إعلانات تجارية</div>
       </div>
-      <div class="kpi-card">
-        <div class="kpi-val">${clickableCount}</div>
-        <div class="kpi-label">تفتح تفاصيل معلن</div>
+      <div class="sum-item">
+        <div class="sum-val">${clickableCount}</div>
+        <div class="sum-lbl">تفاصيل معلن</div>
       </div>
-      <div class="kpi-card">
-        <div class="kpi-val">${imageCount}</div>
-        <div class="kpi-label">بنرات صور</div>
+      <div class="sum-item">
+        <div class="sum-val">${imageCount}</div>
+        <div class="sum-lbl">بنرات صور</div>
       </div>
     </section>
 
-    <div class="filter-note">
-      <span><strong>نطاق التقرير:</strong> ${escapeHtml(filterSummary || "جميع البنرات المضافة في النظام")}</span>
-      <span><strong>ملاحظة:</strong> جميع الروابط وأرقام المواقع تفاعلية داخل ملف PDF</span>
-    </div>
-
     ${
       banners.length === 0
-        ? `<div class="empty-box">لا توجد بنرات مطابقة لعرضها في هذا التقرير.</div>`
+        ? `<div class="empty-row">لا توجد بنرات مطابقة لعرضها في هذا الكشف.</div>`
         : `
-      <table>
+      <table class="data">
         <thead>
           <tr>
-            <th>#</th>
+            <th>م</th>
             <th>المعاينة</th>
-            <th>العنوان والوصف</th>
+            <th>العنوان والتفاصيل</th>
             <th>المعلن</th>
             <th>الموقع</th>
             <th>التواصل والروابط</th>
@@ -701,14 +756,15 @@ export function openBannersReportPdf(
     `
     }
 
-    <footer class="report-footer">
-      <div>
-        <div class="footer-brand">منصة إطعام (Et'aam) — لحفظ النعمة والتكافل المجتمعي الذكي</div>
-        <div class="footer-note">تم توليد هذا التقرير آلياً من لوحة إدارة إطعام • البيانات تعكس الحالة الفعلية لحظة الإصدار • ${dateStr}</div>
+    <footer class="doc-footer">
+      <div class="ft-info">
+        <strong>منصة إطعام (Et'aam)</strong> — صُدرت هذه الوثيقة من لوحة الإدارة الرسمية.<br/>
+        البيانات تعكس حالة البنرات لحظة الإصدار (${dateStr}) · الروابط والإحداثيات قابلة للنقر داخل ملف PDF.
       </div>
-      <div class="stamp-box">
-        <div class="stamp-title">إدارة منصة إطعام</div>
-        <div class="stamp-sub">المرجع: ${escapeHtml(refCode)}</div>
+      <div class="ft-sign">
+        <div class="ft-sign-line"></div>
+        <strong>إدارة منصة إطعام</strong>
+        <span>المرجع: ${escapeHtml(refCode)}</span>
       </div>
     </footer>
   </div>
@@ -722,13 +778,13 @@ export function openBannersReportPdf(
 }
 
 export function openSingleBannerPdf(banner: BannerRecord): boolean {
-  const win = window.open("", "_blank", "width=900,height=920");
+  const win = window.open("", "_blank", "width=880,height=920");
   if (!win) return false;
 
   const refCode = buildReferenceCode("ETM-AD");
   const dateStr = escapeHtml(formatArabicDateTime());
   const logoUrl = escapeHtml(getLogoUrl());
-  const [c1, c2] = THEME_HEX[banner.colorTheme];
+  const [c1, c2] = BANNER_PREVIEW_HEX[banner.colorTheme];
   const displayTitle =
     banner.title.trim() || banner.advertiserName?.trim() || "إعلان / بنر داخل التطبيق";
   const safeLink = safeHref(banner.actionUrl);
@@ -749,216 +805,286 @@ export function openSingleBannerPdf(banner: BannerRecord): boolean {
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8" />
-  <title>بطاقة إعلان — ${escapeHtml(displayTitle)} (${escapeHtml(refCode)})</title>
+  <title>وثيقة إعلان — ${escapeHtml(displayTitle)} (${escapeHtml(refCode)})</title>
   <style>
-    ${basePrintStyles("portrait", refCode)}
+    ${baseDocumentStyles("portrait", refCode)}
 
-    .hero-box {
-      border-radius: 16px;
-      overflow: hidden;
-      border: 1px solid #d4e6dc;
+    .meta-strip {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      border: 1px solid ${BRAND.border};
+      background: ${BRAND.canvas};
       margin-bottom: 16px;
       page-break-inside: avoid;
     }
-    .hero-img {
+    .ms-item {
+      padding: 8px 12px;
+      border-inline-start: 1px solid ${BRAND.border};
+    }
+    .ms-item:first-child { border-inline-start: none; }
+    .ms-k { font-size: 9.2px; color: ${BRAND.inkMuted}; font-weight: 600; }
+    .ms-v { font-size: 11px; color: ${BRAND.indigo}; font-weight: 800; margin-top: 1px; }
+    .ms-v.coral { color: ${BRAND.coralDark}; }
+
+    .artwork-frame {
+      border: 1px solid ${BRAND.borderStrong};
+      padding: 6px;
+      background: ${BRAND.canvas};
+      margin-bottom: 18px;
+      page-break-inside: avoid;
+    }
+    .artwork-img {
       width: 100%;
-      max-height: 240px;
+      max-height: 235px;
       object-fit: cover;
       display: block;
     }
-    .hero-gradient {
+    .artwork-text {
       background: linear-gradient(135deg, ${c1} 0%, ${c2} 100%);
       color: #ffffff;
-      padding: 28px 24px;
+      padding: 26px 24px;
     }
-    .hero-gradient h2 { margin: 8px 0 6px; font-size: 22px; font-weight: 900; }
-    .hero-gradient p { margin: 0; font-size: 13.5px; opacity: 0.94; line-height: 1.6; }
-
-    .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
-    .chip {
-      padding: 3px 11px;
-      border-radius: 999px;
-      font-size: 11px;
+    .artwork-text h3 {
+      margin: 0 0 6px;
+      font-size: 20px;
       font-weight: 800;
     }
-    .chip-on { background: #dcfce7; color: #166534; }
-    .chip-off { background: #f1f5f9; color: #475569; }
-    .chip-ad { background: #fef3c7; color: #92400e; border: 1px solid #f59e0b66; }
-    .chip-meta { background: #e7f6ee; color: #0e462f; }
+    .artwork-text p {
+      margin: 0;
+      font-size: 13px;
+      opacity: 0.94;
+      line-height: 1.65;
+    }
+    .artwork-badge {
+      display: inline-block;
+      margin-bottom: 8px;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border: 1px solid rgba(255, 255, 255, 0.5);
+    }
+    .artwork-caption {
+      font-size: 9.2px;
+      color: ${BRAND.inkMuted};
+      text-align: center;
+      padding-top: 5px;
+    }
 
-    .section-card {
-      background: #f8fbf9;
-      border: 1px solid #d4e6dc;
-      border-radius: 14px;
-      padding: 14px 18px;
+    .sec-title {
+      font-size: 12px;
+      font-weight: 800;
+      color: ${BRAND.indigo};
+      margin: 16px 0 8px;
+      padding-bottom: 5px;
+      border-bottom: 1.5px solid ${BRAND.indigo};
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .sec-title::before {
+      content: "";
+      width: 8px;
+      height: 8px;
+      background: ${BRAND.coral};
+      display: inline-block;
+    }
+
+    table.kv {
+      width: 100%;
+      border-collapse: collapse;
+      border: 1px solid ${BRAND.border};
+      font-size: 11px;
       margin-bottom: 12px;
       page-break-inside: avoid;
     }
-    .section-title {
-      font-size: 13px;
-      font-weight: 900;
-      color: #0b3b28;
-      margin: 0 0 8px;
-      padding-bottom: 6px;
-      border-bottom: 1.5px solid #e2ece6;
+    table.kv th {
+      width: 28%;
+      background: ${BRAND.soft};
+      color: ${BRAND.indigo};
+      font-weight: 700;
+      text-align: right;
+      padding: 9px 12px;
+      border-bottom: 1px solid ${BRAND.border};
+      border-inline-start: 1px solid ${BRAND.border};
+      vertical-align: top;
     }
-    .detail-text {
-      font-size: 13px;
-      line-height: 1.85;
-      color: #1e293b;
-      white-space: pre-wrap;
-      margin: 0;
-    }
-    .info-grid {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 10px;
-    }
-    .info-item {
-      background: #ffffff;
-      border: 1px solid #e2ece6;
-      border-radius: 10px;
-      padding: 10px 12px;
-    }
-    .info-label { font-size: 10px; font-weight: 700; color: #64748b; }
-    .info-value {
-      font-size: 12.5px;
-      font-weight: 800;
-      color: #0f172a;
-      margin-top: 2px;
+    table.kv td {
+      background: ${BRAND.paper};
+      color: ${BRAND.ink};
+      font-weight: 600;
+      padding: 9px 12px;
+      border-bottom: 1px solid ${BRAND.border};
+      vertical-align: top;
       word-break: break-word;
     }
-    .info-value a { color: #156343; text-decoration: none; }
-    .ltr { direction: ltr; text-align: right; unicode-bidi: embed; }
+    table.kv tr:last-child th,
+    table.kv tr:last-child td {
+      border-bottom: none;
+    }
+    .detail-box {
+      border: 1px solid ${BRAND.border};
+      border-right: 3px solid ${BRAND.coral};
+      background: ${BRAND.rowAlt};
+      padding: 12px 16px;
+      font-size: 11.5px;
+      line-height: 1.85;
+      white-space: pre-wrap;
+      color: ${BRAND.ink};
+      page-break-inside: avoid;
+    }
+    .ltr {
+      direction: ltr;
+      unicode-bidi: embed;
+      display: inline-block;
+    }
+    .doc-link {
+      color: ${BRAND.indigoAccent};
+      text-decoration: none;
+      border-bottom: 1px solid ${BRAND.borderStrong};
+      font-weight: 700;
+    }
   </style>
 </head>
 <body>
   <div class="toolbar">
-    <div class="toolbar-info">بطاقة الإعلان الرسمية — ${escapeHtml(displayTitle)}</div>
+    <div>
+      <span class="toolbar-title">وثيقة تفاصيل الإعلان — ${escapeHtml(displayTitle)}</span>
+    </div>
     <div class="toolbar-actions">
-      <button class="btn btn-gold" onclick="window.print()">طباعة / حفظ كـ PDF</button>
-      <button class="btn btn-ghost" onclick="window.close()">إغلاق</button>
+      <button class="btn btn-primary" onclick="window.print()">طباعة / حفظ كـ PDF</button>
+      <button class="btn btn-outline" onclick="window.close()">إغلاق</button>
     </div>
   </div>
 
-  <div class="page-sheet">
-    <header class="report-header">
-      <div class="brand-block">
-        <div class="logo-wrap">
-          <img src="${logoUrl}" alt="شعار إطعام" onerror="this.style.display='none'" />
-        </div>
+  <div class="sheet">
+    <header class="letterhead">
+      <div class="lh-brand">
+        <img src="${logoUrl}" alt="شعار إطعام" class="lh-logo" onerror="this.style.display='none'" />
         <div>
-          <h1 class="brand-title">وثيقة تفاصيل الإعلان</h1>
-          <p class="brand-subtitle">منصة إطعام — عرض البنر الرسمي داخل الشاشة الرئيسية للتطبيق</p>
-          <span class="doc-badge">${banner.isAd ? "إعلان تجاري معتمد" : "بنر رسمي"}</span>
+          <h1 class="lh-org">منصة إطعام <span>Et'aam</span></h1>
+          <p class="lh-tagline">منصة حفظ النعمة والتكافل المجتمعي الذكي — إدارة الإعلانات والشراكات</p>
         </div>
       </div>
-      <div class="meta-block">
-        <div>رقم المرجع: <strong>${escapeHtml(refCode)}</strong></div>
-        <div>المعرف: <strong>${escapeHtml(banner.id)}</strong></div>
-        <div>تاريخ الإصدار: <strong>${dateStr}</strong></div>
-      </div>
+      <table class="lh-meta">
+        <tr><td class="k">نوع الوثيقة</td><td class="v">${banner.isAd ? "إعلان تجاري" : "بنر رسمي"}</td></tr>
+        <tr><td class="k">رقم المرجع</td><td class="v">${escapeHtml(refCode)}</td></tr>
+        <tr><td class="k">تاريخ الإصدار</td><td class="v">${dateStr}</td></tr>
+      </table>
     </header>
 
-    <div class="gold-rule"></div>
+    <div class="brand-rule"><span class="accent"></span></div>
 
-    <div class="chips">
-      <span class="chip ${banner.isActive ? "chip-on" : "chip-off"}">${
-    banner.isActive ? "الحالة: مفعّل في التطبيق" : "الحالة: مخفي / متوقف"
-  }</span>
-      ${banner.isAd ? `<span class="chip chip-ad">شارة: إعلان</span>` : ""}
-      <span class="chip chip-meta">ترتيب الظهور: #${escapeHtml(banner.sortOrder)}</span>
-      <span class="chip chip-meta">${
-        banner.imageUrl ? "النوع: بنر صورة" : `النوع: بنر نصي (${escapeHtml(THEME_LABELS[banner.colorTheme])})`
-      }</span>
-      ${banner.badge?.trim() ? `<span class="chip chip-meta">${escapeHtml(banner.badge)}</span>` : ""}
+    <div class="doc-heading">
+      <h2 class="doc-title">${escapeHtml(displayTitle)}</h2>
+      <div class="doc-scope">معرّف السجل: <span class="ltr">${escapeHtml(banner.id)}</span></div>
     </div>
 
-    <div class="hero-box">
-      ${
-        banner.imageUrl
-          ? `<img src="${escapeHtml(banner.imageUrl)}" alt="${escapeHtml(displayTitle)}" class="hero-img" />`
-          : `<div class="hero-gradient">
-              ${banner.badge?.trim() ? `<span class="chip chip-ad">${escapeHtml(banner.badge)}</span>` : ""}
-              <h2>${escapeHtml(displayTitle)}</h2>
-              ${banner.body?.trim() ? `<p>${escapeHtml(banner.body)}</p>` : ""}
-            </div>`
-      }
-    </div>
-
-    <div class="section-card">
-      <h3 class="section-title">بيانات الإعلان الأساسية</h3>
-      <div class="info-grid">
-        <div class="info-item">
-          <div class="info-label">اسم المعلن / الجهة</div>
-          <div class="info-value">${escapeHtml(banner.advertiserName?.trim() || "—")}</div>
-        </div>
-        <div class="info-item">
-          <div class="info-label">عنوان البنر</div>
-          <div class="info-value">${escapeHtml(displayTitle)}</div>
-        </div>
-        ${
-          banner.body?.trim()
-            ? `<div class="info-item" style="grid-column: span 2;">
-                <div class="info-label">النص المختصر</div>
-                <div class="info-value">${escapeHtml(banner.body)}</div>
-              </div>`
-            : ""
-        }
+    <div class="meta-strip">
+      <div class="ms-item">
+        <div class="ms-k">حالة النشر</div>
+        <div class="ms-v ${banner.isActive ? "coral" : ""}">${banner.isActive ? "مفعّل في التطبيق" : "مخفي / متوقف"}</div>
+      </div>
+      <div class="ms-item">
+        <div class="ms-k">التصنيف</div>
+        <div class="ms-v">${banner.isAd ? "إعلان (شارة إعلان)" : "بنر / تنبيه"}</div>
+      </div>
+      <div class="ms-item">
+        <div class="ms-k">نوع العرض</div>
+        <div class="ms-v">${banner.imageUrl ? "صورة" : `نصي — ${escapeHtml(THEME_LABELS[banner.colorTheme])}`}</div>
+      </div>
+      <div class="ms-item">
+        <div class="ms-k">ترتيب الظهور</div>
+        <div class="ms-v">#${escapeHtml(banner.sortOrder)}</div>
       </div>
     </div>
+
+    <div class="artwork-frame">
+      ${
+        banner.imageUrl
+          ? `<img src="${escapeHtml(banner.imageUrl)}" alt="${escapeHtml(displayTitle)}" class="artwork-img" />`
+          : `<div class="artwork-text">
+              ${banner.badge?.trim() ? `<span class="artwork-badge">${escapeHtml(banner.badge.trim())}</span>` : ""}
+              <h3>${escapeHtml(displayTitle)}</h3>
+              ${banner.body?.trim() ? `<p>${escapeHtml(banner.body.trim())}</p>` : ""}
+            </div>`
+      }
+      <div class="artwork-caption">معاينة البنر كما يظهر في الشاشة الرئيسية لتطبيق إطعام</div>
+    </div>
+
+    <h3 class="sec-title">بيانات المعلن والإعلان</h3>
+    <table class="kv">
+      <tr>
+        <th>اسم المعلن / الجهة</th>
+        <td>${escapeHtml(banner.advertiserName?.trim() || "—")}</td>
+      </tr>
+      <tr>
+        <th>عنوان البنر</th>
+        <td>${escapeHtml(displayTitle)}</td>
+      </tr>
+      ${
+        banner.badge?.trim()
+          ? `<tr><th>الشارة الظاهرة</th><td>${escapeHtml(banner.badge.trim())}</td></tr>`
+          : ""
+      }
+      ${
+        banner.body?.trim()
+          ? `<tr><th>النص المختصر</th><td>${escapeHtml(banner.body.trim())}</td></tr>`
+          : ""
+      }
+    </table>
 
     ${
       banner.details?.trim()
-        ? `<div class="section-card">
-            <h3 class="section-title">تفاصيل الإعلان والعرض</h3>
-            <p class="detail-text">${escapeHtml(banner.details.trim())}</p>
-          </div>`
+        ? `<h3 class="sec-title">تفاصيل الإعلان والعرض</h3>
+           <div class="detail-box">${escapeHtml(banner.details.trim())}</div>`
         : ""
     }
 
-    <div class="section-card">
-      <h3 class="section-title">الموقع وقنوات التواصل</h3>
-      <div class="info-grid">
-        <div class="info-item">
-          <div class="info-label">وصف الموقع</div>
-          <div class="info-value">${escapeHtml(banner.locationText?.trim() || "—")}</div>
-        </div>
-        <div class="info-item">
-          <div class="info-label">رابط الخريطة</div>
-          <div class="info-value">${
-            mapsUrl
-              ? `<a href="${escapeHtml(mapsUrl)}" target="_blank" rel="noopener">فتح في Google Maps</a>`
-              : "—"
-          }</div>
-        </div>
-        <div class="info-item">
-          <div class="info-label">رقم الواتساب</div>
-          <div class="info-value ltr">${escapeHtml(banner.whatsapp?.trim() || "—")}</div>
-        </div>
-        <div class="info-item">
-          <div class="info-label">رقم الاتصال المباشر</div>
-          <div class="info-value ltr">${escapeHtml(banner.phone?.trim() || "—")}</div>
-        </div>
-        <div class="info-item" style="grid-column: span 2;">
-          <div class="info-label">الرابط الخارجي (${escapeHtml(banner.actionLabel?.trim() || "رابط")})</div>
-          <div class="info-value ltr">${
-            safeLink
-              ? `<a href="${escapeHtml(safeLink)}" target="_blank" rel="noopener">${escapeHtml(safeLink)}</a>`
-              : "—"
-          }</div>
-        </div>
-      </div>
-    </div>
+    <h3 class="sec-title">الموقع وقنوات التواصل</h3>
+    <table class="kv">
+      <tr>
+        <th>وصف الموقع</th>
+        <td>${escapeHtml(banner.locationText?.trim() || "—")}</td>
+      </tr>
+      <tr>
+        <th>الموقع على الخريطة</th>
+        <td>${
+          mapsUrl
+            ? `<a class="doc-link" href="${escapeHtml(mapsUrl)}" target="_blank" rel="noopener">فتح الموقع في Google Maps</a>${
+                hasCoords
+                  ? ` &nbsp;(<span class="ltr">${banner.latitude!.toFixed(5)}, ${banner.longitude!.toFixed(5)}</span>)`
+                  : ""
+              }`
+            : "—"
+        }</td>
+      </tr>
+      <tr>
+        <th>رقم الواتساب</th>
+        <td>${banner.whatsapp?.trim() ? `<span class="ltr">${escapeHtml(banner.whatsapp.trim())}</span>` : "—"}</td>
+      </tr>
+      <tr>
+        <th>رقم الاتصال المباشر</th>
+        <td>${banner.phone?.trim() ? `<span class="ltr">${escapeHtml(banner.phone.trim())}</span>` : "—"}</td>
+      </tr>
+      <tr>
+        <th>الرابط الخارجي (${escapeHtml(banner.actionLabel?.trim() || "رابط")})</th>
+        <td>${
+          safeLink
+            ? `<a class="doc-link" href="${escapeHtml(safeLink)}" target="_blank" rel="noopener"><span class="ltr">${escapeHtml(safeLink)}</span></a>`
+            : "—"
+        }</td>
+      </tr>
+    </table>
 
-    <footer class="report-footer">
-      <div>
-        <div class="footer-brand">منصة إطعام (Et'aam) — لحفظ النعمة والتكافل المجتمعي الذكي</div>
-        <div class="footer-note">هذه الوثيقة تثبت بيانات وتفاصيل الإعلان المسجل في لوحة إدارة إطعام • ${dateStr}</div>
+    <footer class="doc-footer">
+      <div class="ft-info">
+        <strong>منصة إطعام (Et'aam)</strong> — وثيقة إعلان رسمية صادرة من لوحة الإدارة.<br/>
+        تاريخ الإصدار: ${dateStr} · هذه الوثيقة تُثبت بيانات الإعلان كما هي مسجلة في النظام.
       </div>
-      <div class="stamp-box">
-        <div class="stamp-title">إدارة منصة إطعام</div>
-        <div class="stamp-sub">المرجع: ${escapeHtml(refCode)}</div>
+      <div class="ft-sign">
+        <div class="ft-sign-line"></div>
+        <strong>إدارة منصة إطعام</strong>
+        <span>المرجع: ${escapeHtml(refCode)}</span>
       </div>
     </footer>
   </div>
