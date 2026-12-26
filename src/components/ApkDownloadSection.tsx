@@ -143,6 +143,15 @@ export function ApkDownloadSection({
                         <span>آخر تحديث: {updatedLabel}</span>
                       </div>
                     ) : null}
+                    {release.downloadCount > 0 ? (
+                      <div className="inline-flex items-center gap-1.5 rounded-xl bg-etaam-soft border border-etaam-border px-3 py-2">
+                        <Download className="h-3.5 w-3.5 text-etaam-amber" />
+                        <span className="tabular-nums font-semibold text-etaam-ink">
+                          {release.downloadCount.toLocaleString("en-US")}
+                        </span>
+                        <span>تحميل</span>
+                      </div>
+                    ) : null}
                     <div className="inline-flex items-center gap-1.5 rounded-xl bg-etaam-soft border border-etaam-border px-3 py-2">
                       <ShieldCheck className="h-3.5 w-3.5 text-etaam-good" />
                       <span>رابط مباشر وآمن (HTTPS)</span>

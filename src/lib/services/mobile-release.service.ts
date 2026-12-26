@@ -9,6 +9,7 @@ export interface PublicMobileRelease {
   apkSizeLabel: string;
   releaseNotesAr: string;
   updatedAtIso: string | null;
+  downloadCount: number;
   available: true;
 }
 
@@ -20,6 +21,7 @@ export interface UnavailableMobileRelease {
   apkSizeLabel: null;
   releaseNotesAr: null;
   updatedAtIso: null;
+  downloadCount: 0;
   available: false;
 }
 
@@ -90,6 +92,7 @@ const EMPTY_RELEASE: UnavailableMobileRelease = {
   apkSizeLabel: null,
   releaseNotesAr: null,
   updatedAtIso: null,
+  downloadCount: 0,
   available: false,
 };
 
@@ -125,6 +128,12 @@ async function fetchLatestMobileReleaseUncached(): Promise<MobileReleaseInfo> {
       typeof data.releaseNotesAr === "string" && data.releaseNotesAr.trim()
         ? data.releaseNotesAr.trim().slice(0, 600)
         : "تحسينات وميزات جديدة لتطبيق إطعام.";
+    const downloadCount =
+      typeof data.downloadCount === "number" &&
+      Number.isFinite(data.downloadCount) &&
+      data.downloadCount > 0
+        ? Math.floor(data.downloadCount)
+        : 0;
 
     return {
       latestVersion,
@@ -134,6 +143,7 @@ async function fetchLatestMobileReleaseUncached(): Promise<MobileReleaseInfo> {
       apkSizeLabel: formatBytesToMb(apkSizeBytes),
       releaseNotesAr,
       updatedAtIso: toIsoDate(data.updatedAt),
+      downloadCount,
       available: true,
     };
   } catch (err) {

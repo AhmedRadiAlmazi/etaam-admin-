@@ -7,6 +7,7 @@ export interface PublicImpactStats {
   claimedMealsCount: number;
   availableMealsCount: number;
   partnersCount: number;
+  neighborhoods: string[];
   hasLiveStats: boolean;
 }
 
@@ -16,6 +17,7 @@ const EMPTY_STATS: PublicImpactStats = {
   claimedMealsCount: 0,
   availableMealsCount: 0,
   partnersCount: 0,
+  neighborhoods: [],
   hasLiveStats: false,
 };
 
@@ -24,22 +26,41 @@ async function fetchPublicImpactStatsUncached(): Promise<PublicImpactStats> {
   if (!db) return EMPTY_STATS;
 
   try {
-    const [binsSnap, coolingSnap, claimedSnap, availableSnap, partnersSnap] =
-      await Promise.all([
-        db.collection("bins").count().get(),
-        db.collection("bins").where("hasCooling", "==", true).count().get(),
-        db
-          .collection("food_items")
-          .where("status", "==", "claimed")
-          .count()
-          .get(),
-        db
-          .collection("food_items")
-          .where("status", "==", "available")
-          .count()
-          .get(),
-        db.collection("partners").count().get(),
-      ]);
+    const [
+      binsSnap,
+      coolingSnap,
+      claimedSnap,
+      availableSnap,
+      partnersSnap,
+      neighborhoodsSnap,
+    ] = await Promise.all([
+      db.collection("bins").count().get(),
+      db.collection("bins").where("hasCooling", "==", true).count().get(),
+      db
+        .collection("food_items")
+        .where("status", "==", "claimed")
+        .count()
+        .get(),
+      db
+        .collection("food_items")
+        .where("status", "==", "available")
+        .count()
+        .get(),
+      db.collection("partners").count().get(),
+      db.collection("bins").select("neighborhood").limit(120).get(),
+    ]);
+
+    const seen = new Set<string>();
+    const neighborhoods: string[] = [];
+    for (const doc of neighborhoodsSnap.docs) {
+      const raw = doc.get("neighborhood");
+      if (typeof raw !== "string") continue;
+      const clean = raw.trim();
+      if (!clean || seen.has(clean)) continue;
+      seen.add(clean);
+      neighborhoods.push(clean);
+      if (neighborhoods.length >= 12) break;
+    }
 
     return {
       binsCount: binsSnap.data().count,
@@ -47,6 +68,7 @@ async function fetchPublicImpactStatsUncached(): Promise<PublicImpactStats> {
       claimedMealsCount: claimedSnap.data().count,
       availableMealsCount: availableSnap.data().count,
       partnersCount: partnersSnap.data().count,
+      neighborhoods,
       hasLiveStats: true,
     };
   } catch (err) {
