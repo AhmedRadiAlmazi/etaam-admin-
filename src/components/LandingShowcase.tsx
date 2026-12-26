@@ -15,9 +15,11 @@ import {
   CheckCircle2,
   Clock,
   Compass,
+  Download,
   HeartHandshake,
   LayoutDashboard,
   MapPin,
+  MessageCircle,
   PlusCircle,
   ShieldCheck,
   Snowflake,
@@ -26,6 +28,35 @@ import {
 } from "lucide-react";
 import { EtaamLogo } from "./EtaamLogo";
 import { ThemeToggle } from "./ThemeProvider";
+import { ApkDownloadSection } from "./ApkDownloadSection";
+import {
+  ETAAM_WHATSAPP_DISPLAY,
+  FaqSection,
+  PartnersSection,
+  buildWhatsAppUrl,
+} from "./LandingExtras";
+import type { MobileReleaseInfo } from "@/lib/services/mobile-release.service";
+import type { PublicImpactStats } from "@/lib/services/public-stats.service";
+
+const FALLBACK_RELEASE: MobileReleaseInfo = {
+  latestVersion: null,
+  latestBuildNumber: null,
+  apkUrl: null,
+  apkSizeBytes: null,
+  apkSizeLabel: null,
+  releaseNotesAr: null,
+  updatedAtIso: null,
+  available: false,
+};
+
+const FALLBACK_STATS: PublicImpactStats = {
+  binsCount: 0,
+  coolingBinsCount: 0,
+  claimedMealsCount: 0,
+  availableMealsCount: 0,
+  partnersCount: 0,
+  hasLiveStats: false,
+};
 
 const EASE_OUT: [number, number, number, number] = [0.22, 1, 0.36, 1];
 
@@ -102,7 +133,13 @@ const PREVIEW_TABS: {
     },
   ];
 
-export function LandingShowcase() {
+export function LandingShowcase({
+  latestRelease = FALLBACK_RELEASE,
+  impactStats = FALLBACK_STATS,
+}: {
+  latestRelease?: MobileReleaseInfo;
+  impactStats?: PublicImpactStats;
+}) {
   const [activeTab, setActiveTab] = useState<AppPreviewTab>("home");
   const { scrollYProgress } = useScroll();
   const scaleX = useSpring(scrollYProgress, {
@@ -133,8 +170,9 @@ export function LandingShowcase() {
             {[
               { href: "#how-it-works", label: "كيف تعمل" },
               { href: "#features", label: "المميزات" },
-              { href: "#app-preview", label: "تجربة التطبيق" },
-              { href: "#impact", label: "أثرنا" },
+              { href: "#partners", label: "الشركاء" },
+              { href: "#download", label: "التحميل" },
+              { href: "#faq", label: "الأسئلة" },
             ].map((item) => (
               <a
                 key={item.href}
@@ -148,12 +186,13 @@ export function LandingShowcase() {
 
           <div className="flex items-center gap-2.5">
             <ThemeToggle compact />
-            <Link
-              href="/login"
+            <a
+              href={latestRelease.available ? "/download" : "#download"}
               className="hidden sm:inline-flex etaam-btn-secondary text-xs py-2.5 px-4"
             >
-              دخول المشرفين
-            </Link>
+              <Download className="h-3.5 w-3.5 text-etaam-primary" />
+              <span>تحميل APK</span>
+            </a>
             <Link
               href="/dashboard"
               className="etaam-btn-primary text-xs py-2.5 px-4"
@@ -197,21 +236,41 @@ export function LandingShowcase() {
               غذائي.
             </p>
 
-            <div className="flex flex-wrap items-center gap-3.5 pt-1">
-              <a
-                href="#app-preview"
-                className="etaam-btn-primary text-sm px-6 py-3.5 rounded-2xl"
-              >
-                <span>جرّب واجهة التطبيق</span>
-                <ArrowLeft className="h-4 w-4" />
-              </a>
-              <Link
-                href="/dashboard"
-                className="etaam-btn-secondary text-sm px-6 py-3.5 rounded-2xl"
-              >
-                <LayoutDashboard className="h-4 w-4 text-etaam-primary" />
-                <span>دخول مركز العمليات</span>
-              </Link>
+            <div className="space-y-2.5 pt-1">
+              <div className="flex flex-wrap items-center gap-3.5">
+                <a
+                  href={latestRelease.available ? "/download" : "#download"}
+                  className="etaam-btn-primary text-sm px-6 py-3.5 rounded-2xl"
+                >
+                  <Download className="h-4 w-4" />
+                  <span>حمّل التطبيق للأندرويد</span>
+                </a>
+                <a
+                  href="#app-preview"
+                  className="etaam-btn-secondary text-sm px-6 py-3.5 rounded-2xl"
+                >
+                  <span>جرّب واجهة التطبيق</span>
+                  <ArrowLeft className="h-4 w-4" />
+                </a>
+              </div>
+              {latestRelease.available ? (
+                <p className="text-xs text-etaam-ink-muted flex flex-wrap items-center gap-2 pr-1">
+                  <span className="inline-flex h-1.5 w-1.5 rounded-full bg-etaam-good" />
+                  <span className="font-semibold text-etaam-ink tabular-nums" dir="ltr">
+                    v{latestRelease.latestVersion}
+                  </span>
+                  {latestRelease.apkSizeLabel ? (
+                    <>
+                      <span>·</span>
+                      <span className="tabular-nums" dir="ltr">
+                        {latestRelease.apkSizeLabel}
+                      </span>
+                    </>
+                  ) : null}
+                  <span>·</span>
+                  <span>رابط مباشر ومحدّث تلقائياً</span>
+                </p>
+              ) : null}
             </div>
 
             {/* Trust Micro-Badges */}
@@ -435,51 +494,83 @@ export function LandingShowcase() {
         >
           <div className="absolute inset-0 etaam-pattern-overlay opacity-70 pointer-events-none" />
           <div className="relative z-10 grid grid-cols-2 lg:grid-cols-4 gap-6 sm:gap-8">
-            {[
-              {
-                label: "وجبة تم حفظها ومشاركتها",
-                target: 18450,
-                prefix: "+",
-                suffix: "",
-                accent: "text-amber-300",
-              },
-              {
-                label: "حاوية ذكية ومبردة في الأحياء",
-                target: 64,
-                prefix: "",
-                suffix: "",
-                accent: "text-emerald-300",
-              },
-              {
-                label: "خصوصية وكرامة بلا شروط",
-                target: 100,
-                prefix: "",
-                suffix: "%",
-                accent: "text-sky-300",
-              },
-              {
-                label: "ثانية لنشر فائض الطعام",
-                target: 15,
-                prefix: "",
-                suffix: " ث",
-                accent: "text-white",
-              },
-            ].map((stat) => (
-              <div key={stat.label} className="text-center sm:text-right">
-                <p
-                  className={`font-display text-3xl sm:text-4xl font-black ${stat.accent}`}
-                >
-                  <AnimatedCounter
-                    target={stat.target}
-                    prefix={stat.prefix}
-                    suffix={stat.suffix}
-                  />
-                </p>
-                <p className="text-xs sm:text-sm text-emerald-100/85 mt-1.5 font-medium">
-                  {stat.label}
-                </p>
-              </div>
-            ))}
+              {(impactStats.hasLiveStats
+                ? [
+                  {
+                    label: "وجبة تم استلامها عبر المنصة",
+                    target: impactStats.claimedMealsCount,
+                    prefix: "",
+                    suffix: "",
+                    accent: "text-amber-300",
+                  },
+                  {
+                    label: "حاوية نشطة في الشبكة",
+                    target: impactStats.binsCount,
+                    prefix: "",
+                    suffix: "",
+                    accent: "text-emerald-300",
+                  },
+                  {
+                    label: "حاوية مبردة لحفظ الأطعمة",
+                    target: impactStats.coolingBinsCount,
+                    prefix: "",
+                    suffix: "",
+                    accent: "text-sky-300",
+                  },
+                  {
+                    label: "شريك وموقع داعم",
+                    target: impactStats.partnersCount,
+                    prefix: "",
+                    suffix: "",
+                    accent: "text-white",
+                  },
+                ]
+                : [
+                  {
+                    label: "خصوصية وكرامة بلا شروط",
+                    target: 100,
+                    prefix: "",
+                    suffix: "%",
+                    accent: "text-amber-300",
+                  },
+                  {
+                    label: "مجاني بدون تسجيل دخول",
+                    target: 0,
+                    prefix: "",
+                    suffix: " رسوم",
+                    accent: "text-emerald-300",
+                  },
+                  {
+                    label: "تحقق ذكي من التبريد",
+                    target: 4,
+                    prefix: "",
+                    suffix: "°C",
+                    accent: "text-sky-300",
+                  },
+                  {
+                    label: "ثانية لنشر فائض الطعام",
+                    target: 15,
+                    prefix: "",
+                    suffix: " ث",
+                    accent: "text-white",
+                  },
+                ]
+              ).map((stat) => (
+                <div key={stat.label} className="text-center sm:text-right">
+                  <p
+                    className={`font-display text-3xl sm:text-4xl font-black ${stat.accent}`}
+                  >
+                    <AnimatedCounter
+                      target={stat.target}
+                      prefix={stat.prefix}
+                      suffix={stat.suffix}
+                    />
+                  </p>
+                  <p className="text-xs sm:text-sm text-emerald-100/85 mt-1.5 font-medium">
+                    {stat.label}
+                  </p>
+                </div>
+              ))}
           </div>
         </motion.div>
       </section>
@@ -797,9 +888,9 @@ export function LandingShowcase() {
                         <span className="text-xs font-extrabold text-etaam-primary bg-etaam-light px-3 py-1 rounded-full">
                           {activePreview.label}
                         </span>
-                        <span className="text-[11px] font-bold text-etaam-ink-muted">
-                          إطعام 2.0
-                        </span>
+                          <span className="text-[11px] font-bold text-etaam-ink-muted tabular-nums">
+                            إطعام {latestRelease.latestVersion ?? "1.0"}
+                          </span>
                       </div>
 
                       {activePreview.id === "home" ? (
@@ -901,9 +992,9 @@ export function LandingShowcase() {
                           </div>
                           <div className="rounded-2xl bg-etaam-primary text-white p-3.5 text-center text-xs font-extrabold shadow-etaam-glow">
                             <span className="inline-flex items-center gap-1.5">
-              <span>تأكيد وضع الطعام في الحاوية</span>
-              <Check className="h-3.5 w-3.5" />
-            </span>
+                              <span>تأكيد وضع الطعام في الحاوية</span>
+                              <Check className="h-3.5 w-3.5" />
+                            </span>
                           </div>
                         </div>
                       ) : null}
@@ -911,7 +1002,7 @@ export function LandingShowcase() {
                   </AnimatePresence>
 
                   <div className="pt-4 border-t border-etaam-border flex items-center justify-between text-[11px] text-etaam-ink-muted">
-                    <span>متوافق مع iOS و Android</span>
+                    <span>Android متاح الآن · iOS قريباً</span>
                     <span className="font-bold text-etaam-primary">
                       واجهة عربية 100%
                     </span>
@@ -922,6 +1013,15 @@ export function LandingShowcase() {
           </div>
         </div>
       </section>
+
+      {/* PARTNERS & COMMUNITY SECTION */}
+      <PartnersSection />
+
+      {/* APK DOWNLOAD SECTION */}
+      <ApkDownloadSection release={latestRelease} />
+
+      {/* FAQ SECTION */}
+      <FaqSection />
 
       {/* CLOSING CTA & FOOTER */}
       <footer className="px-4 sm:px-6 pb-12">
@@ -939,31 +1039,79 @@ export function LandingShowcase() {
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-3 shrink-0">
-                <Link
-                  href="/dashboard"
+                <a
+                  href={latestRelease.available ? "/download" : "#download"}
                   className="inline-flex items-center gap-2 rounded-2xl bg-white text-etaam-dark font-extrabold text-sm px-6 py-3.5 shadow-lg hover:bg-emerald-50 transition-all active:scale-[0.98]"
                 >
-                  <LayoutDashboard className="h-4 w-4 text-etaam-primary" />
-                  <span>فتح لوحة الإدارة</span>
-                </Link>
+                  <Download className="h-4 w-4 text-etaam-primary" />
+                  <span>حمّل التطبيق للأندرويد</span>
+                </a>
                 <Link
-                  href="/login"
+                  href="/dashboard"
                   className="inline-flex items-center gap-2 rounded-2xl bg-white/12 border border-white/20 text-white font-bold text-sm px-5 py-3.5 hover:bg-white/20 transition-all"
                 >
-                  <span>تسجيل الدخول</span>
+                  <LayoutDashboard className="h-4 w-4" />
+                  <span>لوحة الإدارة</span>
                 </Link>
               </div>
             </div>
           </div>
 
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-etaam-ink-muted px-2">
-            <EtaamLogo size={32} />
-            <p>
-              منصة إطعام (Et&apos;aam) — مبادرة مجتمعية مفتوحة لحفظ النعمة
-              والتكافل بكرامة.
-            </p>
+            <div className="rounded-3xl bg-etaam-surface border border-etaam-border p-6 sm:p-8 space-y-6">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+                <div className="space-y-2 max-w-md">
+                  <EtaamLogo size={34} subtitle="منصة حفظ النعمة الذكية" />
+                  <p className="text-xs sm:text-sm text-etaam-ink-muted leading-relaxed">
+                    مبادرة مجتمعية مفتوحة لربط فائض الطعام النظيف بالحاويات
+                    المبردة والعادية داخل الأحياء السكنية، بكرامة وخصوصية كاملة.
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-semibold text-etaam-ink-muted">
+                  {[
+                    { href: "#how-it-works", label: "كيف تعمل" },
+                    { href: "#features", label: "المميزات" },
+                    { href: "#partners", label: "الشركاء" },
+                    { href: "#download", label: "تحميل APK" },
+                    { href: "#faq", label: "الأسئلة الشائعة" },
+                  ].map((link) => (
+                    <a
+                      key={link.href}
+                      href={link.href}
+                      className="hover:text-etaam-primary transition-colors"
+                    >
+                      {link.label}
+                    </a>
+                  ))}
+                </div>
+
+                <a
+                  href={buildWhatsAppUrl(
+                    "السلام عليكم، أود التواصل مع فريق منصة إطعام."
+                  )}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="etaam-btn-secondary text-xs px-4 py-2.5 shrink-0 self-start md:self-center"
+                >
+                  <MessageCircle className="h-4 w-4 text-etaam-good" />
+                  <span>واتساب:</span>
+                  <span className="tabular-nums font-bold" dir="ltr">
+                    {ETAAM_WHATSAPP_DISPLAY}
+                  </span>
+                </a>
+              </div>
+
+              <div className="pt-4 border-t border-etaam-border flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-etaam-ink-muted">
+                <p>منصة إطعام (Et&apos;aam) — حفظ النعمة والتكافل بكرامة.</p>
+                <Link
+                  href="/login"
+                  className="hover:text-etaam-primary transition-colors"
+                >
+                  دخول المشرفين
+                </Link>
+              </div>
+            </div>
           </div>
-        </div>
       </footer>
     </div>
   );
